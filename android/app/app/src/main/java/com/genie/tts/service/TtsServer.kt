@@ -105,7 +105,7 @@ internal class TtsServer(
             return
         }
         val length = contentLength(lines)
-        if (length < 0 || length > MAX_BODY) {
+        if (length !in 0..MAX_BODY) {
             log(LogLevel.ERROR, LogModule.WEB, "$host 正文长度不对")
             writeText(output, 400, "Text is required")
             onCall(true, 0.0)
@@ -189,9 +189,9 @@ internal class TtsServer(
         } finally {
             val wallMs = (System.nanoTime() - begun) / 1_000_000.0
             val ending = failed ?: "完成"
-            val level = when {
-                failed == null -> LogLevel.INFO
-                failed == "客户端断开" -> LogLevel.WARN
+            val level = when (failed) {
+                null -> LogLevel.INFO
+                "客户端断开" -> LogLevel.WARN
                 else -> LogLevel.ERROR
             }
             log(
@@ -216,7 +216,7 @@ internal class TtsServer(
 
     private fun readHeaders(input: InputStream): String {
         val out = ByteArrayOutputStream()
-        while (out.size() < 16 * 1024) {
+        while (out.size() < 16 * 1024) {    // 16k
             val value = input.read()
             if (value < 0) break
             out.write(value)
