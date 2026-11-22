@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 internal fun interface TtsSpeaker {
@@ -188,6 +189,9 @@ internal class TtsServer(
         // offer 超时即判定断开，不再无限阻塞合成线程
         val writes = ArrayBlockingQueue<ByteArray>(WRITE_QUEUE)
         val finished = AtomicBoolean(false)
+        val sentBytes = AtomicLong(0)
+        val sendFailed = AtomicBoolean(false)
+        var sendBegun = 0L
         var writer: Thread? = null
         var started = false
         var count = 0
@@ -204,16 +208,20 @@ internal class TtsServer(
                 if (cancelled.get() || stopRequested) throw SynthesisCancelled()
                 if (!started) {
                     started = true
+                    sendBegun = System.nanoTime()
                     writer = thread(name = "genie-http-write", isDaemon = true) {
                         try {
+                            sentBytes.addAndGet(TtsProtocol.wavHeader(sampleRate).size.toLong())
                             writeWavStart(output, sampleRate)
                             while (true) {
                                 val chunk = writes.poll(1, TimeUnit.SECONDS)
                                     ?: if (finished.get()) break else continue
                                 output.write(chunk)
                                 output.flush()
+                                sentBytes.addAndGet(chunk.size.toLong())
                             }
                         } catch (_: Exception) {
+                            sendFailed.set(true)
                             cancelled.set(true)
                         }
                     }
@@ -244,7 +252,33 @@ internal class TtsServer(
             failure = error
             if (!started) writeText(output, mapped.status, mapped.message)
         } finally {
+            // 先等写线程把队列里的音频全部发完（最多 10 秒），再记日志、关连接
+            finished.set(true)
+            writer?.join(10_000)
+            var sendInterrupted = false
+            if (writer?.isAlive == true) {
+                // 写线程卡在 socket 上（客户端不再读流），关连接解除阻塞
+                sendInterrupted = true
+                try {
+                    client.close()
+                } catch (_: Exception) {
+                }
+                writer.join(1000)
+            }
+            watch.join(1000)
             val wallMs = (System.nanoTime() - begun) / 1_000_000.0
+            if (started) {
+                val sendMs = (System.nanoTime() - sendBegun) / 1_000_000.0
+                val sentKB = sentBytes.get() / 1024
+                val interrupted = sendInterrupted || sendFailed.get()
+                val sendLevel = if (interrupted) LogLevel.WARN else LogLevel.INFO
+                val sendNote = if (interrupted) {
+                    "音频发送中断 已发 ${count}段/${sentKB}KB"
+                } else {
+                    "音频已发完 ${count}段/${sentKB}KB 用时 ${secondsText(sendMs)} 秒"
+                }
+                log(sendLevel, LogModule.WEB, "$host $sendNote")
+            }
             val ending = failed ?: "完成"
             val level = when (failed) {
                 null -> LogLevel.INFO
@@ -262,10 +296,6 @@ internal class TtsServer(
                 client.close()
             } catch (_: Exception) {
             }
-            finished.set(true)
-            writer?.interrupt()
-            writer?.join(1000)
-            watch.join(1000)
         }
     }
 
