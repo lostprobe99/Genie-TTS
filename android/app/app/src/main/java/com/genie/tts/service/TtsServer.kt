@@ -13,6 +13,10 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -40,8 +44,11 @@ internal class TtsServer(
     @Volatile
     private var stopRequested = false
 
-    @Volatile
-    private var active: Socket? = null
+    // 并发连接上限：超出直接回 503，防线程爆炸
+    private val slots = Semaphore(MAX_CONNECTIONS)
+
+    // 在跑的连接，stop 时逐个关闭以解除写阻塞
+    private val clients = ConcurrentHashMap.newKeySet<Socket>()
 
     fun start() {
         val server = ServerSocket()
@@ -56,11 +63,17 @@ internal class TtsServer(
 
     fun stop() {
         stopRequested = true
-        active?.close()
         socket?.close()
+        clients.forEach { client ->
+            try {
+                client.close()
+            } catch (_: Exception) {
+            }
+        }
         loop?.join(5000)
         loop = null
         socket = null
+        clients.clear()
     }
 
     private fun acceptLoop(server: ServerSocket) {
@@ -70,16 +83,38 @@ internal class TtsServer(
             } catch (_: Exception) {
                 break
             }
-            active = client
-            try {
-                handle(client)
-            } catch (_: Exception) {
-            } finally {
-                if (active === client) active = null
+            if (!slots.tryAcquire()) {
+                reject(client)
+                continue
+            }
+            thread(name = "genie-http-conn", isDaemon = true) {
                 try {
-                    client.close()
+                    clients.add(client)
+                    handle(client)
                 } catch (_: Exception) {
+                } finally {
+                    clients.remove(client)
+                    slots.release()
+                    try {
+                        client.close()
+                    } catch (_: Exception) {
+                    }
                 }
+            }
+        }
+    }
+
+    private fun reject(client: Socket) {
+        val host = client.inetAddress?.hostAddress ?: "?"
+        log(LogLevel.WARN, LogModule.WEB, "$host 503 服务忙 拒绝")
+        try {
+            client.soTimeout = 15_000
+            writeText(client.getOutputStream(), 503, "Server is busy")
+        } catch (_: Exception) {
+        } finally {
+            try {
+                client.close()
+            } catch (_: Exception) {
             }
         }
     }
@@ -149,6 +184,11 @@ internal class TtsServer(
                 cancelled.set(true)
             }
         }
+        // 音频经有界队列交给独立写线程：写线程被卡住（客户端不再读流）时
+        // offer 超时即判定断开，不再无限阻塞合成线程
+        val writes = ArrayBlockingQueue<ByteArray>(WRITE_QUEUE)
+        val finished = AtomicBoolean(false)
+        var writer: Thread? = null
         var started = false
         var count = 0
         var previousAudioMs: Double? = null
@@ -163,8 +203,20 @@ internal class TtsServer(
                 mark = now
                 if (cancelled.get() || stopRequested) throw SynthesisCancelled()
                 if (!started) {
-                    writeWavStart(output, sampleRate)
                     started = true
+                    writer = thread(name = "genie-http-write", isDaemon = true) {
+                        try {
+                            writeWavStart(output, sampleRate)
+                            while (true) {
+                                val chunk = writes.poll(1, TimeUnit.SECONDS)
+                                    ?: if (finished.get()) break else continue
+                                output.write(chunk)
+                                output.flush()
+                            }
+                        } catch (_: Exception) {
+                            cancelled.set(true)
+                        }
+                    }
                 }
                 val audioMs = if (sampleRate <= 0) 0.0 else samples.size * 1000.0 / sampleRate
                 count += 1
@@ -172,10 +224,15 @@ internal class TtsServer(
                 val note = segmentLine(count, synthMs, audioMs, previousAudioMs, sentence)
                 log(note.level, LogModule.SPEECH, note.text)
                 previousAudioMs = audioMs
-                output.write(TtsProtocol.pcm16(samples))
-                output.flush()
+                if (!writes.offer(TtsProtocol.pcm16(samples), WRITE_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    throw SynthesisCancelled()
+                }
             }
-            if (!started) writeWavStart(output, sampleRate)
+            if (started) {
+                finished.set(true)
+            } else {
+                writeWavStart(output, sampleRate)
+            }
         } catch (error: TtsException) {
             failed = "${error.status} ${error.message}"
             if (!started) writeText(output, error.status, error.message ?: "failed")
@@ -205,6 +262,9 @@ internal class TtsServer(
                 client.close()
             } catch (_: Exception) {
             }
+            finished.set(true)
+            writer?.interrupt()
+            writer?.join(1000)
             watch.join(1000)
         }
     }
@@ -264,6 +324,9 @@ internal class TtsServer(
 
     private companion object {
         const val MAX_BODY = 1024 * 1024
+        const val MAX_CONNECTIONS = 8
+        const val WRITE_QUEUE = 8
+        const val WRITE_WAIT_MS = 15_000L
     }
 }
 

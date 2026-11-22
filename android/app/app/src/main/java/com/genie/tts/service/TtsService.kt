@@ -7,6 +7,7 @@ import com.genie.tts.core.MachineProbe
 import com.genie.tts.core.TtsLog
 import com.genie.tts.speech.CancelHandle
 import com.genie.tts.speech.Engines
+import com.genie.tts.speech.QueueTimeoutException
 import com.genie.tts.speech.TextSplitter
 import com.genie.tts.speech.inferenceThreads
 import android.app.NotificationManager
@@ -188,8 +189,9 @@ class TtsService : Service() {
         lock.setReferenceCounted(false)
         lock.acquire(15 * 60 * 1000L)
         logMachine("请求前", "此前")
+        val handle = CancelHandle(stop)
         try {
-            Engines.scheduler.call(CancelHandle(stop)) { stopNow ->
+            Engines.scheduler.call(QUEUE_WAIT_MS, handle) { stopNow ->
                 val prepareStarted = System.nanoTime()
                 try {
                     speech.prepare(character, threads)
@@ -215,6 +217,9 @@ class TtsService : Service() {
                     failFast = true,
                 )
             }
+        } catch (error: QueueTimeoutException) {
+            handle.cancel()
+            throw TtsException(503, "合成排队超时")
         } finally {
             logMachine("请求后", "本段")
             if (lock.isHeld) lock.release()
@@ -234,5 +239,6 @@ class TtsService : Service() {
     companion object {
         const val EXTRA_PAGE = "page"
         const val PAGE_SERVICE = "service"
+        const val QUEUE_WAIT_MS = 60_000L
     }
 }

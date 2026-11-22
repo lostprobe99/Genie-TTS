@@ -3,7 +3,12 @@ package com.genie.tts.speech
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** 排队等待推理超过时限。 */
+internal class QueueTimeoutException : Exception()
 
 private val inferenceLane = ThreadLocal<Boolean>()
 
@@ -37,17 +42,32 @@ internal class InferenceScheduler {
         return invoke { block { handle.isCancelled() } }
     }
 
-    private fun <T> invoke(block: () -> T): T {
+    /**
+     * 带排队超时的提交：等 `waitMs` 还没轮到就取消任务并抛 [QueueTimeoutException]，
+     * 避免并发请求在单车道推理队列里无限堆积。
+     */
+    fun <T> call(waitMs: Long, handle: CancelHandle, block: (() -> Boolean) -> T): T {
+        return invoke(waitMs, handle) { block { handle.isCancelled() } }
+    }
+
+    private fun <T> invoke(block: () -> T): T = invoke(null, null, block)
+
+    private fun <T> invoke(waitMs: Long?, handle: CancelHandle?, block: () -> T): T {
         if (inferenceLane.get() == true) return block()
+        val future = executor.submit(Callable {
+            inferenceLane.set(true)
+            try {
+                block()
+            } finally {
+                inferenceLane.remove()
+            }
+        })
         try {
-            return executor.submit(Callable {
-                inferenceLane.set(true)
-                try {
-                    block()
-                } finally {
-                    inferenceLane.remove()
-                }
-            }).get()
+            return if (waitMs == null) future.get() else future.get(waitMs, TimeUnit.MILLISECONDS)
+        } catch (error: TimeoutException) {
+            handle?.cancel()
+            future.cancel(false)
+            throw QueueTimeoutException()
         } catch (error: ExecutionException) {
             throw error.cause ?: error
         } catch (error: InterruptedException) {
