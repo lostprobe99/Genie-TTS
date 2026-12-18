@@ -18,6 +18,7 @@ import org.junit.Test
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CompletableFuture
 
 class TtsProtocolTest {
     @Test
@@ -132,6 +133,7 @@ class TtsProtocolTest {
             speaker = TtsSpeaker { request, _, emit ->
                 seen.add(request)
                 emit(request.text, floatArrayOf(0.25f, 0.25f))
+                CompletableFuture.completedFuture(Unit)
             },
             log = { _, _, message, _ -> logs.add(message) },
             onCall = { bad, ms ->
@@ -161,6 +163,39 @@ class TtsProtocolTest {
     }
 
     @Test
+    fun postStreamsWhileProducerStillRunning() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val server = TtsServer(
+            port = 0,
+            characters = { mapOf("feibi" to 32000) },
+            speaker = TtsSpeaker { request, _, emit ->
+                CompletableFuture.supplyAsync {
+                    started.countDown()
+                    emit(request.text, floatArrayOf(0.5f))
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    null
+                }
+            },
+        )
+        server.start()
+        try {
+            val response = postPartialUntilWav(server.localPort(), """{"character_name":"feibi","text":"你好"}""") {
+                assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                // 合成仍挂起时，响应侧已经开始推流
+                assertFalse(release.await(50, java.util.concurrent.TimeUnit.MILLISECONDS))
+                release.countDown()
+            }
+            assertTrue(response.startsWith("HTTP/1.1 200 OK"))
+            assertTrue(response.contains("Content-Type: audio/wav"))
+            assertTrue(response.substringAfter("\r\n\r\n").contains("RIFF") || response.contains("RIFF"))
+        } finally {
+            release.countDown()
+            server.stop()
+        }
+    }
+
+    @Test
     fun unknownCharacterIs404() {
         var calls = 0
         var failed = 0
@@ -168,7 +203,7 @@ class TtsProtocolTest {
         val server = TtsServer(
             0,
             { emptyMap() },
-            TtsSpeaker { _, _, _ -> },
+            TtsSpeaker { _, _, _ -> CompletableFuture.completedFuture(Unit) },
             onCall = { bad, ms ->
                 calls += 1
                 if (bad) failed += 1
@@ -200,6 +235,43 @@ class TtsProtocolTest {
                     output.write(body)
                     output.flush()
                     return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+                }
+            } catch (error: Exception) {
+                last = error
+                Thread.sleep(25)
+            }
+        }
+        throw last ?: IllegalStateException("connect failed")
+    }
+
+    /** 读到 WAV 头后回调，再读完剩余响应；用于验证生产端未结束时已开始写网。 */
+    private fun postPartialUntilWav(port: Int, json: String, afterHeader: () -> Unit): String {
+        val body = json.toByteArray(Charsets.UTF_8)
+        val request = "POST /tts HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+        var last: Exception? = null
+        repeat(40) {
+            try {
+                Socket("127.0.0.1", port).use { socket ->
+                    socket.soTimeout = 8_000
+                    val output = socket.getOutputStream()
+                    output.write(request.toByteArray(Charsets.US_ASCII))
+                    output.write(body)
+                    output.flush()
+                    val input = socket.getInputStream()
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(256)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        val text = out.toString(Charsets.ISO_8859_1.name())
+                        if (text.contains("\r\n\r\n") && text.contains("RIFF")) {
+                            afterHeader()
+                            out.write(input.readBytes())
+                            break
+                        }
+                    }
+                    return out.toString(Charsets.ISO_8859_1.name())
                 }
             } catch (error: Exception) {
                 last = error

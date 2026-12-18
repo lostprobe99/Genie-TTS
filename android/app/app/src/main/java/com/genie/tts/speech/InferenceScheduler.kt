@@ -1,8 +1,10 @@
 package com.genie.tts.speech
 
 import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -50,6 +52,39 @@ internal class InferenceScheduler {
         return invoke(waitMs, handle) { block { handle.isCancelled() } }
     }
 
+    /**
+     * 异步提交：等到真正轮到推理车道后返回 [Future]，调用方不再阻塞整段合成。
+     * 排队超过 `waitMs` 仍未开跑则抛 [QueueTimeoutException]。
+     */
+    fun <T> submit(waitMs: Long, handle: CancelHandle, block: (() -> Boolean) -> T): Future<T> {
+        if (inferenceLane.get() == true) {
+            return CompletedFuture(block { handle.isCancelled() })
+        }
+        val started = CountDownLatch(1)
+        val future = executor.submit(Callable {
+            started.countDown()
+            inferenceLane.set(true)
+            try {
+                block { handle.isCancelled() }
+            } finally {
+                inferenceLane.remove()
+            }
+        })
+        try {
+            if (!started.await(waitMs, TimeUnit.MILLISECONDS)) {
+                handle.cancel()
+                future.cancel(false)
+                throw QueueTimeoutException()
+            }
+        } catch (error: InterruptedException) {
+            handle.cancel()
+            future.cancel(false)
+            Thread.currentThread().interrupt()
+            throw error
+        }
+        return future
+    }
+
     private fun <T> invoke(block: () -> T): T = invoke(null, null, block)
 
     private fun <T> invoke(waitMs: Long?, handle: CancelHandle?, block: () -> T): T {
@@ -75,4 +110,13 @@ internal class InferenceScheduler {
             throw error
         }
     }
+}
+
+/** 已在推理车道上时，[InferenceScheduler.submit] 直接给出的已完成 Future。 */
+private class CompletedFuture<T>(private val value: T) : Future<T> {
+    override fun cancel(mayInterruptIfRunning: Boolean): Boolean = false
+    override fun isCancelled(): Boolean = false
+    override fun isDone(): Boolean = true
+    override fun get(): T = value
+    override fun get(timeout: Long, unit: TimeUnit): T = value
 }

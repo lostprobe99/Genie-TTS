@@ -90,7 +90,7 @@ class TtsService : Service() {
                 val created = TtsServer(
                     port,
                     ::roster,
-                    ::speak,
+                    TtsSpeaker(::speak),
                     log = { level, module, message, error -> TtsLog.add(level, module, message, error) },
                     onCall = { failed, spokenMs ->
                         ServiceStates.store.update { state ->
@@ -173,7 +173,15 @@ class TtsService : Service() {
         return CharacterRepository.shared.all().associate { it.id to it.sampleRate.coerceAtLeast(1) }
     }
 
-    private fun speak(request: TtsRequest, stop: () -> Boolean, emit: (String, FloatArray) -> Unit) {
+    /**
+     * 对齐 web `tts_async`：等到轮到推理车道后返回 Future，emit 在 infer 上回调；
+     * HTTP conn 侧负责写 socket，不再阻塞整段合成。
+     */
+    private fun speak(
+        request: TtsRequest,
+        stop: () -> Boolean,
+        emit: (String, FloatArray) -> Unit,
+    ): java.util.concurrent.Future<*> {
         val character = CharacterRepository.shared.find(request.characterName)
             ?: throw TtsException(404, "character '${request.characterName}' not found")
         val pieces = if (request.splitSentence) {
@@ -187,42 +195,44 @@ class TtsService : Service() {
         val power = getSystemService(PowerManager::class.java)
         val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "genie:tts")
         lock.setReferenceCounted(false)
-        lock.acquire(15 * 60 * 1000L)
-        logMachine("请求前", "此前")
         val handle = CancelHandle(stop)
         try {
-            Engines.scheduler.call(QUEUE_WAIT_MS, handle) { stopNow ->
-                val prepareStarted = System.nanoTime()
+            return Engines.scheduler.submit(QUEUE_WAIT_MS, handle) { stopNow ->
+                lock.acquire(15 * 60 * 1000L)
+                logMachine("请求前", "此前")
                 try {
-                    speech.prepare(character, threads)
-                } catch (error: Exception) {
-                    throw TtsException(503, "failed to load character '${request.characterName}': ${error.message}")
+                    val prepareStarted = System.nanoTime()
+                    try {
+                        speech.prepare(character, threads)
+                    } catch (error: Exception) {
+                        throw TtsException(503, "failed to load character '${request.characterName}': ${error.message}")
+                    }
+                    val prepareMs = (System.nanoTime() - prepareStarted) / 1_000_000.0
+                    TtsLog.add(
+                        LogLevel.INFO,
+                        LogModule.SPEECH,
+                        "模型就绪 ${secondsText(prepareMs)} 秒 ${request.characterName} ${pieces.size}句 ${threads}线程",
+                    )
+                    speech.synthesize(
+                        character,
+                        pieces,
+                        speed = 1.0,
+                        threads = threads,
+                        onPiece = { _, clip ->
+                            val samples = clip.samples ?: return@synthesize
+                            emit(clip.text, samples)
+                        },
+                        stop = stopNow,
+                        failFast = true,
+                    )
+                } finally {
+                    logMachine("请求后", "本段")
+                    if (lock.isHeld) lock.release()
                 }
-                val prepareMs = (System.nanoTime() - prepareStarted) / 1_000_000.0
-                TtsLog.add(
-                    LogLevel.INFO,
-                    LogModule.SPEECH,
-                    "模型就绪 ${secondsText(prepareMs)} 秒 ${request.characterName} ${pieces.size}句 ${threads}线程",
-                )
-                speech.synthesize(
-                    character,
-                    pieces,
-                    speed = 1.0,
-                    threads = threads,
-                    onPiece = { _, clip ->
-                        val samples = clip.samples ?: return@synthesize
-                        emit(clip.text, samples)
-                    },
-                    stop = stopNow,
-                    failFast = true,
-                )
             }
         } catch (error: QueueTimeoutException) {
             handle.cancel()
             throw TtsException(503, "合成排队超时")
-        } finally {
-            logMachine("请求后", "本段")
-            if (lock.isHeld) lock.release()
         }
     }
 
