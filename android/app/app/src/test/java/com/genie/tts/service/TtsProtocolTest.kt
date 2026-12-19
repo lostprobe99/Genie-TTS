@@ -4,10 +4,13 @@ import com.genie.tts.core.CpuSample
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.ZoneTemp
 import com.genie.tts.core.cpuPercents
+import com.genie.tts.core.heartbeatStallMs
+import com.genie.tts.core.importanceText
 import com.genie.tts.core.machineLine
 import com.genie.tts.core.parseCpuTotal
 import com.genie.tts.core.parseProcessJiffies
 import com.genie.tts.core.parseZoneTemp
+import com.genie.tts.core.processClause
 import com.genie.tts.core.temperatureClause
 import com.genie.tts.core.thermalStatusText
 import org.junit.Assert.assertEquals
@@ -118,6 +121,28 @@ class TtsProtocolTest {
             "请求后 本段整机CPU 75% 本进程 200% 内存 本进程 980MB 可用 1400/5600MB 电池 36.2°C 机身 38.4°C CPU温 48.0°C 热状态 中等",
             line,
         )
+    }
+
+    @Test
+    fun processStateAndHeartbeatGapShowUpInTheLog() {
+        assertEquals("前台服务", importanceText(125))
+        assertEquals("缓存", importanceText(400))
+        val process = processClause(
+            importance = 125,
+            ignoringBatteryOptimizations = false,
+            powerSave = true,
+            deviceIdle = false,
+            interactive = true,
+            wakeHeld = true,
+        )
+        assertEquals("进程 前台服务 电池优化 限制中 省电 开 Doze 关 屏幕 亮 唤醒锁 持有", process)
+        val line = machineLine("请求前", null, null, 4100, 1800, 12000, "", "轻微", "此前", process)
+        assertEquals(
+            "请求前 CPU 采样中 内存 本进程 4100MB 可用 1800/12000MB 热状态 轻微 进程 前台服务 电池优化 限制中 省电 开 Doze 关 屏幕 亮 唤醒锁 持有",
+            line,
+        )
+        assertNull(heartbeatStallMs(1_000, 3_200))
+        assertEquals(52_600L, heartbeatStallMs(1_000, 53_600))
     }
 
     @Test

@@ -109,7 +109,9 @@ internal class Speech(
             LogLevel.INFO,
             LogModule.SPEECH,
             "第 ${index + 1} 句 解码 ${report.decoderSteps}步/${secondsText(report.decoderMs.toDouble())}秒 " +
-                "声码器 ${secondsText(report.vocoderMs.toDouble())}秒 语义${report.semanticTokens}token",
+                "进程CPU ${secondsText(report.decoderCpuMs.toDouble())}秒 " +
+                "声码器 ${secondsText(report.vocoderMs.toDouble())}秒 " +
+                "进程CPU ${secondsText(report.vocoderCpuMs.toDouble())}秒 语义${report.semanticTokens}token",
         )
         if (report.samples.isEmpty()) {
             val spoken = piece.replace("\n", " ").trim()

@@ -1,10 +1,12 @@
 package com.genie.tts.service
 
 import com.genie.tts.character.CharacterRepository
+import com.genie.tts.core.HEARTBEAT_INTERVAL_MS
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.LogModule
 import com.genie.tts.core.MachineProbe
 import com.genie.tts.core.TtsLog
+import com.genie.tts.core.heartbeatStallMs
 import com.genie.tts.speech.CancelHandle
 import com.genie.tts.speech.Engines
 import com.genie.tts.speech.QueueTimeoutException
@@ -18,15 +20,19 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class TtsService : Service() {
     private val machine by lazy { MachineProbe(this) }
     private val gate = Any()
+    private val wakeHeld = AtomicBoolean(false)
     private var server: TtsServer? = null
     private var stopping = false
     private var generation = 0
     private var listeningPort = 0
+    private var heartbeat: Thread? = null
+    @Volatile private var heartbeatRunning = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -67,6 +73,7 @@ class TtsService : Service() {
         val states = ServiceStates.store
         states.update { it.copy(running = false, switching = false, startedAt = 0L) }
         TtsLog.add(LogLevel.INFO, LogModule.SERVICE, "接口已关闭")
+        stopHeartbeat()
         thread(name = "genie-http-stop", isDaemon = true) {
             current?.stop()
             states.update { it.copy(requests = 0, failures = 0, audioMs = 0.0) }
@@ -76,6 +83,7 @@ class TtsService : Service() {
     }
 
     private fun rebind(port: Int) {
+        stopHeartbeat()
         val (ticket, previous) = synchronized(gate) {
             generation += 1
             val open = server
@@ -132,6 +140,7 @@ class TtsService : Service() {
                 }
                 TtsLog.add(LogLevel.INFO, LogModule.SERVICE, "接口已打开 端口 $port")
                 logMachine("开机", "此前")
+                startHeartbeat()
                 getSystemService(NotificationManager::class.java).notify(ServiceNotification.ID, notification())
             } catch (error: Exception) {
                 if (stale(ticket)) return@thread
@@ -159,10 +168,50 @@ class TtsService : Service() {
     }
 
     private fun logMachine(label: String, cpuPrefix: String) {
-        val read = runCatching { machine.snapshot(label, cpuPrefix) }
+        val read = runCatching { machine.snapshot(label, cpuPrefix, wakeHeld.get()) }
         val line = read.getOrElse { "$label 机器读不到" }
         val level = if (read.isSuccess) LogLevel.INFO else LogLevel.WARN
         TtsLog.add(level, LogModule.MONITOR, line)
+    }
+
+    private fun startHeartbeat() {
+        synchronized(gate) {
+            if (stopping || server == null) return
+            stopHeartbeatLocked()
+            heartbeatRunning = true
+            heartbeat = thread(name = "genie-heartbeat", isDaemon = true) {
+                watchHeartbeat()
+            }
+        }
+    }
+
+    private fun watchHeartbeat() {
+        var last = SystemClock.elapsedRealtime()
+        while (heartbeatRunning) {
+            try {
+                Thread.sleep(HEARTBEAT_INTERVAL_MS)
+            } catch (_: InterruptedException) {
+                break
+            }
+            if (!heartbeatRunning) break
+            val now = SystemClock.elapsedRealtime()
+            val stall = heartbeatStallMs(last, now)
+            last = now
+            if (stall != null) {
+                TtsLog.add(LogLevel.WARN, LogModule.MONITOR, "心跳中断 ${secondsText(stall.toDouble())} 秒")
+                logMachine("心跳后", "此后")
+            }
+        }
+    }
+
+    private fun stopHeartbeat() {
+        synchronized(gate) { stopHeartbeatLocked() }
+    }
+
+    private fun stopHeartbeatLocked() {
+        heartbeatRunning = false
+        heartbeat?.interrupt()
+        heartbeat = null
     }
 
     private fun stale(ticket: Int): Boolean {
@@ -199,6 +248,7 @@ class TtsService : Service() {
         try {
             return Engines.scheduler.submit(QUEUE_WAIT_MS, handle) { stopNow ->
                 lock.acquire(15 * 60 * 1000L)
+                wakeHeld.set(true)
                 logMachine("请求前", "此前")
                 try {
                     val prepareStarted = System.nanoTime()
@@ -227,6 +277,7 @@ class TtsService : Service() {
                     )
                 } finally {
                     logMachine("请求后", "本段")
+                    wakeHeld.set(false)
                     if (lock.isHeld) lock.release()
                 }
             }
