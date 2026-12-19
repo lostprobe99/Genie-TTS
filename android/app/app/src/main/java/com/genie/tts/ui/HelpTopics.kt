@@ -119,6 +119,7 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                         HelpPiece.Tips(
                             listOf(
                                 text(R.string.help_screen_battery) to text(R.string.help_screen_battery_body),
+                                text(R.string.help_screen_launch) to text(R.string.help_screen_launch_body),
                                 text(R.string.help_screen_lock) to text(R.string.help_screen_lock_body),
                                 text(R.string.help_screen_notice) to text(R.string.help_screen_notice_body),
                             ),
