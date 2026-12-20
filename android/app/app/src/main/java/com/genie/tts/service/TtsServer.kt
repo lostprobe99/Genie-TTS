@@ -462,7 +462,7 @@ internal class TtsServer(
 
     private companion object {
         const val MAX_BODY = 1024 * 1024
-        const val MAX_CONNECTIONS = 3
+        const val MAX_CONNECTIONS = 5
         const val WRITE_QUEUE = 8
         const val WRITE_WAIT_MS = 15_000L
         const val WRITE_POLL_MS = 200L
