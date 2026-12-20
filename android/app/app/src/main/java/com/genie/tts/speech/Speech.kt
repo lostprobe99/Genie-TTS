@@ -16,11 +16,12 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.SystemClock
+import com.genie.tts.speech.g2p.BertAlign
 import com.genie.tts.speech.g2p.ChineseFrontend
 import com.genie.tts.speech.g2p.EnglishG2p
 import com.genie.tts.speech.g2p.G2pFiles
+import com.genie.tts.speech.g2p.MixedBert
 import com.genie.tts.speech.g2p.MixedSpeech
-import com.genie.tts.speech.g2p.SpeechSegment
 import com.genie.tts.speech.g2p.SpokenText
 import org.json.JSONObject
 import java.io.File
@@ -211,25 +212,10 @@ internal class Speech(
     }
 
     private fun textBert(spoken: SpokenText, threads: Int, ready: Boolean): OwnedTensor {
-        val length = spoken.ids.size
-        val values = FloatArray(length * 1024)
-        if (ready) {
-            var offset = 0
-            for (segment in spoken.segments) {
-                when (segment) {
-                    is SpeechSegment.Chinese -> {
-                        val count = segment.result.ids.size
-                        val features = prosodySession(threads).features(segment.result)
-                        if (features != null && features.size == count * 1024) {
-                            features.copyInto(values, offset * 1024)
-                        }
-                        offset += count
-                    }
-                    is SpeechSegment.English -> offset += segment.count
-                }
-            }
+        val values = MixedBert.assemble(spoken, ready) { result ->
+            prosodySession(threads).features(result)
         }
-        return OwnedTensor.fromFloats(longArrayOf(length.toLong(), 1024), values)
+        return OwnedTensor.fromFloats(longArrayOf(spoken.ids.size.toLong(), BertAlign.DIM.toLong()), values)
     }
 
     private fun referenceBert(character: CharacterInfo, threads: Int): OwnedTensor? {
