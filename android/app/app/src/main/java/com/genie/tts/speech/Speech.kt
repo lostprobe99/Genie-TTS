@@ -7,6 +7,7 @@ import com.genie.tts.core.LogLevel
 import com.genie.tts.core.sentenceUiText
 import com.genie.tts.core.LogModule
 import com.genie.tts.core.TtsLog
+import com.genie.tts.service.secondsText
 import com.genie.tts.speech.g2p.PhoneResult
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
@@ -104,6 +105,14 @@ internal class Speech(
         )
         val bert = textBert(phones, threads, ready)
         val report = loaded.synthesize(characterModel(character), textSeq, bert, ::engineLog, ref, speed, stop)
+        TtsLog.add(
+            LogLevel.INFO,
+            LogModule.SPEECH,
+            "第 ${index + 1} 句 解码 ${report.decoderSteps}步/${secondsText(report.decoderMs.toDouble())}秒 " +
+                "进程CPU ${secondsText(report.decoderCpuMs.toDouble())}秒 " +
+                "声码器 ${secondsText(report.vocoderMs.toDouble())}秒 " +
+                "进程CPU ${secondsText(report.vocoderCpuMs.toDouble())}秒 语义${report.semanticTokens}token",
+        )
         if (report.samples.isEmpty()) {
             val spoken = piece.replace("\n", " ").trim()
             TtsLog.add(LogLevel.WARN, LogModule.SPEECH, "解码立即结束，已跳过 第 ${index + 1} 句 $spoken")

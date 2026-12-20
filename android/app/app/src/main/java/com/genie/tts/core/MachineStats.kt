@@ -85,6 +85,49 @@ internal fun thermalStatusText(status: Int): String = when (status) {
     else -> status.toString()
 }
 
+internal const val HEARTBEAT_INTERVAL_MS = 2_000L
+internal const val HEARTBEAT_STALL_MS = 6_000L
+
+/** 心跳两次醒来之间的间隔。明显长于周期时返回这次空档，否则返回 null。 */
+internal fun heartbeatStallMs(previous: Long, now: Long, stallMs: Long = HEARTBEAT_STALL_MS): Long? {
+    val gap = now - previous
+    return if (gap >= stallMs) gap else null
+}
+
+internal fun importanceText(importance: Int): String = when (importance) {
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND -> "前台"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE -> "前台服务"
+    150 -> "前台休眠"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE -> "可见"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE -> "可感知"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE -> "服务"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_TOP_SLEEPING -> "休眠"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_CANT_SAVE_STATE -> "不能保存"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED, 500 -> "缓存"
+    ActivityManager.RunningAppProcessInfo.IMPORTANCE_GONE -> "已结束"
+    else -> importance.toString()
+}
+
+internal fun processClause(
+    importance: Int?,
+    ignoringBatteryOptimizations: Boolean?,
+    powerSave: Boolean?,
+    deviceIdle: Boolean?,
+    interactive: Boolean?,
+    wakeHeld: Boolean,
+): String {
+    val parts = ArrayList<String>(6)
+    if (importance != null) parts.add("进程 ${importanceText(importance)}")
+    if (ignoringBatteryOptimizations != null) {
+        parts.add(if (ignoringBatteryOptimizations) "电池优化 已忽略" else "电池优化 限制中")
+    }
+    if (powerSave != null) parts.add(if (powerSave) "省电 开" else "省电 关")
+    if (deviceIdle != null) parts.add(if (deviceIdle) "Doze 开" else "Doze 关")
+    if (interactive != null) parts.add(if (interactive) "屏幕 亮" else "屏幕 灭")
+    parts.add(if (wakeHeld) "唤醒锁 持有" else "唤醒锁 未持有")
+    return parts.joinToString(" ")
+}
+
 internal fun machineLine(
     label: String,
     machineCpu: Int?,
@@ -95,6 +138,7 @@ internal fun machineLine(
     temps: String,
     thermal: String?,
     cpuPrefix: String,
+    process: String = "",
 ): String {
     val cpu = if (machineCpu == null || processCpu == null) {
         "CPU 采样中"
@@ -102,7 +146,8 @@ internal fun machineLine(
         "${cpuPrefix}整机CPU ${machineCpu}% 本进程 ${processCpu}%"
     }
     val heat = listOfNotNull(temps.takeIf { it.isNotBlank() }, thermal?.let { "热状态 $it" })
-    return (listOf(label, cpu, "内存 本进程 ${processMb}MB 可用 ${availMb}/${totalMb}MB") + heat)
+    val state = listOfNotNull(process.takeIf { it.isNotBlank() })
+    return (listOf(label, cpu, "内存 本进程 ${processMb}MB 可用 ${availMb}/${totalMb}MB") + heat + state)
         .joinToString(" ")
 }
 
@@ -112,7 +157,8 @@ internal class MachineProbe(private val context: Context) {
     private var last: CpuSample? = null
     private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
 
-    fun snapshot(label: String, cpuPrefix: String): String {
+    @Synchronized
+    fun snapshot(label: String, cpuPrefix: String, wakeHeld: Boolean = false): String {
         val current = readCpu()
         val percents = if (current != null && last != null) cpuPercents(last!!, current, cores) else null
         if (current != null) last = current
@@ -128,7 +174,24 @@ internal class MachineProbe(private val context: Context) {
             temps,
             readThermalStatus(),
             cpuPrefix,
+            readProcess(wakeHeld),
         )
+    }
+
+    private fun readProcess(wakeHeld: Boolean): String {
+        val importance = runCatching {
+            val state = ActivityManager.RunningAppProcessInfo()
+            ActivityManager.getMyMemoryState(state)
+            state.importance
+        }.getOrNull()
+        val power = runCatching { context.getSystemService(PowerManager::class.java) }.getOrNull()
+        val ignoring = power?.let {
+            runCatching { it.isIgnoringBatteryOptimizations(context.packageName) }.getOrNull()
+        }
+        val powerSave = power?.let { runCatching { it.isPowerSaveMode }.getOrNull() }
+        val idle = power?.let { runCatching { it.isDeviceIdleMode }.getOrNull() }
+        val interactive = power?.let { runCatching { it.isInteractive }.getOrNull() }
+        return processClause(importance, ignoring, powerSave, idle, interactive, wakeHeld)
     }
 
     private fun readCpu(): CpuSample? {
