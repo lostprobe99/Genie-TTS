@@ -2,6 +2,7 @@ package com.genie.tts.speech
 
 import com.genie.tts.character.CharacterPackSchema
 import com.genie.tts.core.LogLevel
+import android.os.Process
 import android.os.SystemClock
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
@@ -107,6 +108,7 @@ class TtsEngine(
         )
         val stage = sessions.getValue("t2s_stage_decoder_fp32.onnx")
         val decoderStart = SystemClock.elapsedRealtime()
+        val decoderCpuStart = Process.getElapsedCpuTime()
         var steps = 0
         var previous: OrtSession.Result? = null
         var yTensor: OnnxTensor? = null
@@ -154,6 +156,7 @@ class TtsEngine(
             previous?.close()
         }
         val decoderMs = SystemClock.elapsedRealtime() - decoderStart
+        val decoderCpuMs = (Process.getElapsedCpuTime() - decoderCpuStart).coerceAtLeast(0)
 
         val semantic = finishSemantic(stoppedY ?: error("解码没有输出"), steps)
         if (semantic == null) {
@@ -164,13 +167,16 @@ class TtsEngine(
                 decoderSteps = 0,
                 semanticTokens = 0,
                 decoderMs = decoderMs,
+                decoderCpuMs = decoderCpuMs,
                 vocoderMs = 0,
+                vocoderCpuMs = 0,
                 totalMs = SystemClock.elapsedRealtime() - totalStart,
             )
         }
         val paced = applySpeed(semantic, speed)
         val semanticTokens = paced.shape.last().toInt()
         val vocoderStart = SystemClock.elapsedRealtime()
+        val vocoderCpuStart = Process.getElapsedCpuTime()
         val audioTensor = run(
             sessions.getValue("vits_fp32.onnx"),
             mapOf(
@@ -181,6 +187,7 @@ class TtsEngine(
             ),
         ).single()
         val vocoderMs = SystemClock.elapsedRealtime() - vocoderStart
+        val vocoderCpuMs = (Process.getElapsedCpuTime() - vocoderCpuStart).coerceAtLeast(0)
         val samples = audioTensor.bytes.duplicate().order(ByteOrder.nativeOrder()).let { buf ->
             buf.position(0)
             FloatArray(buf.remaining() / 4) { buf.float }
@@ -193,7 +200,9 @@ class TtsEngine(
             decoderSteps = steps + 1,
             semanticTokens = semanticTokens,
             decoderMs = decoderMs,
+            decoderCpuMs = decoderCpuMs,
             vocoderMs = vocoderMs,
+            vocoderCpuMs = vocoderCpuMs,
             totalMs = totalMs,
         )
     }
@@ -224,7 +233,9 @@ data class SynthesisReport(
     val decoderSteps: Int,
     val semanticTokens: Int,
     val decoderMs: Long,
+    val decoderCpuMs: Long,
     val vocoderMs: Long,
+    val vocoderCpuMs: Long,
     val totalMs: Long,
 ) {
     val durationSec: Double = samples.size.toDouble() / sampleRate

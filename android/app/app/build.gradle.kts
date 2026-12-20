@@ -11,8 +11,8 @@ android {
         applicationId = "com.genie.tts"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.0.20"
+        versionCode = 21
+        versionName = "0.0.21"
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -73,5 +73,13 @@ tasks.withType<Test>().configureEach {
         val androidJars = classpath.files.filter { it.name == "android.jar" }
         val rest = classpath.files.filter { it.name != "android.jar" }
         classpath = files(rest + androidJars)
+    }
+}
+
+// 修复 IDE 同步报错：IDE 的 Android 导入器会在 androidTest BuildConfig 任务
+// 完成前急切查询其输出，被 Gradle 拒绝。本项目无 androidTest 源码，直接禁用该变体。
+androidComponents {
+    beforeVariants {
+        it.enableAndroidTest = false
     }
 }

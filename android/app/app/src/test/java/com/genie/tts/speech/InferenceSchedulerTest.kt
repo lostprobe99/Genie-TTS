@@ -98,6 +98,48 @@ class InferenceSchedulerTest {
     }
 
     @Test
+    fun submitReturnsAfterLaneStartsSoCallerCanWriteConcurrently() {
+        val scheduler = InferenceScheduler()
+        val handle = CancelHandle()
+        val blockEntered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val offered = Collections.synchronizedList(mutableListOf<String>())
+        val future = scheduler.submit(5_000, handle) { stop ->
+            blockEntered.countDown()
+            offered.add("chunk")
+            release.await(5, TimeUnit.SECONDS)
+            assertFalse(stop())
+            "done"
+        }
+        assertTrue(blockEntered.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("chunk"), offered)
+        assertFalse(future.isDone)
+        release.countDown()
+        assertEquals("done", future.get(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun submitQueueTimeoutWhenLaneIsBusy() {
+        val scheduler = InferenceScheduler()
+        val busy = CancelHandle()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        Thread {
+            scheduler.call(busy) { _ ->
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }.start()
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        val waiting = CancelHandle()
+        val error = assertThrows(QueueTimeoutException::class.java) {
+            scheduler.submit(100, waiting) { _ -> "never" }
+        }
+        assertTrue(error is QueueTimeoutException)
+        release.countDown()
+    }
+
+    @Test
     fun speechRejectsCallsFromOutsideTheScheduler() {
         val speech = Speech(File("build/lane-speech")) { error("unused") }
         val rejected = assertThrows(IllegalStateException::class.java) { speech.dropEngine() }

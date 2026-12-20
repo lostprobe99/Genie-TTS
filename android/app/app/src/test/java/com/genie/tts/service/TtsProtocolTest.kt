@@ -4,12 +4,16 @@ import com.genie.tts.core.CpuSample
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.ZoneTemp
 import com.genie.tts.core.cpuPercents
+import com.genie.tts.core.heartbeatStallMs
+import com.genie.tts.core.importanceText
 import com.genie.tts.core.machineLine
 import com.genie.tts.core.parseCpuTotal
 import com.genie.tts.core.parseProcessJiffies
 import com.genie.tts.core.parseZoneTemp
+import com.genie.tts.core.processClause
 import com.genie.tts.core.temperatureClause
 import com.genie.tts.core.thermalStatusText
+import com.genie.tts.speech.SynthesisCancelled
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,6 +22,10 @@ import org.junit.Test
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TtsProtocolTest {
     @Test
@@ -120,6 +128,28 @@ class TtsProtocolTest {
     }
 
     @Test
+    fun processStateAndHeartbeatGapShowUpInTheLog() {
+        assertEquals("前台服务", importanceText(125))
+        assertEquals("缓存", importanceText(400))
+        val process = processClause(
+            importance = 125,
+            ignoringBatteryOptimizations = false,
+            powerSave = true,
+            deviceIdle = false,
+            interactive = true,
+            wakeHeld = true,
+        )
+        assertEquals("进程 前台服务 电池优化 限制中 省电 开 Doze 关 屏幕 亮 唤醒锁 持有", process)
+        val line = machineLine("请求前", null, null, 4100, 1800, 12000, "", "轻微", "此前", process)
+        assertEquals(
+            "请求前 CPU 采样中 内存 本进程 4100MB 可用 1800/12000MB 热状态 轻微 进程 前台服务 电池优化 限制中 省电 开 Doze 关 屏幕 亮 唤醒锁 持有",
+            line,
+        )
+        assertNull(heartbeatStallMs(1_000, 3_200))
+        assertEquals(52_600L, heartbeatStallMs(1_000, 53_600))
+    }
+
+    @Test
     fun postStreamsOneWav() {
         val seen = mutableListOf<TtsRequest>()
         val logs = mutableListOf<String>()
@@ -132,6 +162,7 @@ class TtsProtocolTest {
             speaker = TtsSpeaker { request, _, emit ->
                 seen.add(request)
                 emit(request.text, floatArrayOf(0.25f, 0.25f))
+                CompletableFuture.completedFuture(Unit)
             },
             log = { _, _, message, _ -> logs.add(message) },
             onCall = { bad, ms ->
@@ -161,6 +192,39 @@ class TtsProtocolTest {
     }
 
     @Test
+    fun postStreamsWhileProducerStillRunning() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val server = TtsServer(
+            port = 0,
+            characters = { mapOf("feibi" to 32000) },
+            speaker = TtsSpeaker { request, _, emit ->
+                CompletableFuture.supplyAsync {
+                    started.countDown()
+                    emit(request.text, floatArrayOf(0.5f))
+                    release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                    null
+                }
+            },
+        )
+        server.start()
+        try {
+            val response = postPartialUntilWav(server.localPort(), """{"character_name":"feibi","text":"你好"}""") {
+                assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                // 合成仍挂起时，响应侧已经开始推流
+                assertFalse(release.await(50, java.util.concurrent.TimeUnit.MILLISECONDS))
+                release.countDown()
+            }
+            assertTrue(response.startsWith("HTTP/1.1 200 OK"))
+            assertTrue(response.contains("Content-Type: audio/wav"))
+            assertTrue(response.substringAfter("\r\n\r\n").contains("RIFF") || response.contains("RIFF"))
+        } finally {
+            release.countDown()
+            server.stop()
+        }
+    }
+
+    @Test
     fun unknownCharacterIs404() {
         var calls = 0
         var failed = 0
@@ -168,7 +232,7 @@ class TtsProtocolTest {
         val server = TtsServer(
             0,
             { emptyMap() },
-            TtsSpeaker { _, _, _ -> },
+            TtsSpeaker { _, _, _ -> CompletableFuture.completedFuture(Unit) },
             onCall = { bad, ms ->
                 calls += 1
                 if (bad) failed += 1
@@ -188,6 +252,158 @@ class TtsProtocolTest {
         }
     }
 
+    @Test
+    fun sixthConnectionGetsBusy() {
+        val hold = CountDownLatch(1)
+        val entered = CountDownLatch(5)
+        val server = TtsServer(
+            port = 0,
+            characters = { mapOf("feibi" to 32000) },
+            speaker = TtsSpeaker { request, stop, emit ->
+                entered.countDown()
+                hold.await(8, TimeUnit.SECONDS)
+                if (!stop()) emit(request.text, floatArrayOf(0.1f))
+                CompletableFuture.completedFuture(Unit)
+            },
+        )
+        server.start()
+        val sockets = mutableListOf<Socket>()
+        try {
+            repeat(5) {
+                sockets.add(openTts(server.localPort(), """{"character_name":"feibi","text":"你好"}"""))
+            }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            val busy = post(server.localPort(), """{"character_name":"feibi","text":"你好"}""")
+            assertTrue(busy.startsWith("HTTP/1.1 503"))
+            assertTrue(busy.contains("Server is busy"))
+        } finally {
+            hold.countDown()
+            sockets.forEach { socket ->
+                try {
+                    socket.close()
+                } catch (_: Exception) {
+                }
+            }
+            server.stop()
+        }
+    }
+
+    @Test
+    fun clientDisconnectStopsTheSpeaker() {
+        val started = CountDownLatch(1)
+        val sawStop = AtomicBoolean(false)
+        val logs = mutableListOf<String>()
+        var calls = 0
+        var failed = 0
+        val server = TtsServer(
+            port = 0,
+            characters = { mapOf("feibi" to 32000) },
+            speaker = TtsSpeaker { request, stop, emit ->
+                CompletableFuture.supplyAsync {
+                    started.countDown()
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (!stop() && System.nanoTime() < deadline) {
+                        Thread.sleep(20)
+                    }
+                    sawStop.set(stop())
+                    if (stop()) throw SynthesisCancelled()
+                    emit(request.text, floatArrayOf(0.2f))
+                    null
+                }
+            },
+            log = { _, _, message, _ -> logs.add(message) },
+            onCall = { bad, _ ->
+                calls += 1
+                if (bad) failed += 1
+            },
+        )
+        server.start()
+        try {
+            val socket = openTts(server.localPort(), """{"character_name":"feibi","text":"你好"}""")
+            assertTrue(started.await(5, TimeUnit.SECONDS))
+            socket.close()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!sawStop.get() && System.nanoTime() < deadline) {
+                Thread.sleep(20)
+            }
+            assertTrue(sawStop.get())
+            val logDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (logs.none { it.contains("客户端断开") } && System.nanoTime() < logDeadline) {
+                Thread.sleep(20)
+            }
+            assertTrue(logs.any { it.contains("客户端断开") })
+            assertEquals(1, calls)
+            assertEquals(0, failed)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun clientDisconnectDuringSendStopsTheSpeaker() {
+        val sent = CountDownLatch(1)
+        val sawStop = AtomicBoolean(false)
+        val logs = mutableListOf<String>()
+        val server = TtsServer(
+            port = 0,
+            characters = { mapOf("feibi" to 32000) },
+            speaker = TtsSpeaker { request, stop, emit ->
+                CompletableFuture.supplyAsync {
+                    emit(request.text, FloatArray(3200) { 0.1f })
+                    sent.countDown()
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (!stop() && System.nanoTime() < deadline) {
+                        Thread.sleep(20)
+                    }
+                    sawStop.set(stop())
+                    if (stop()) throw SynthesisCancelled()
+                    null
+                }
+            },
+            log = { _, _, message, _ -> logs.add(message) },
+        )
+        server.start()
+        try {
+            val socket = openTts(server.localPort(), """{"character_name":"feibi","text":"你好"}""")
+            assertTrue(sent.await(5, TimeUnit.SECONDS))
+            socket.soTimeout = 3_000
+            val input = socket.getInputStream()
+            val head = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64)
+            while (!head.toString(Charsets.ISO_8859_1.name()).contains("RIFF")) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                head.write(buffer, 0, n)
+            }
+            assertTrue(head.toString(Charsets.ISO_8859_1.name()).contains("RIFF"))
+            socket.close()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (!sawStop.get() && System.nanoTime() < deadline) {
+                Thread.sleep(20)
+            }
+            assertTrue(sawStop.get())
+            val logDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (logs.none { it.contains("客户端断开") } && System.nanoTime() < logDeadline) {
+                Thread.sleep(20)
+            }
+            assertTrue(logs.any { it.contains("客户端断开") })
+            assertTrue(logs.any { it.contains("音频发送中断") })
+        } finally {
+            server.stop()
+        }
+    }
+
+    private fun openTts(port: Int, json: String): Socket {
+        val body = json.toByteArray(Charsets.UTF_8)
+        val request = "POST /tts HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+        val socket = Socket("127.0.0.1", port)
+        val output = socket.getOutputStream()
+        output.write(request.toByteArray(Charsets.US_ASCII))
+        output.write(body)
+        output.flush()
+        return socket
+    }
+
     private fun post(port: Int, json: String): String {
         val body = json.toByteArray(Charsets.UTF_8)
         val request = "POST /tts HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
@@ -200,6 +416,43 @@ class TtsProtocolTest {
                     output.write(body)
                     output.flush()
                     return socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+                }
+            } catch (error: Exception) {
+                last = error
+                Thread.sleep(25)
+            }
+        }
+        throw last ?: IllegalStateException("connect failed")
+    }
+
+    /** 读到 WAV 头后回调，再读完剩余响应；用于验证生产端未结束时已开始写网。 */
+    private fun postPartialUntilWav(port: Int, json: String, afterHeader: () -> Unit): String {
+        val body = json.toByteArray(Charsets.UTF_8)
+        val request = "POST /tts HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+        var last: Exception? = null
+        repeat(40) {
+            try {
+                Socket("127.0.0.1", port).use { socket ->
+                    socket.soTimeout = 8_000
+                    val output = socket.getOutputStream()
+                    output.write(request.toByteArray(Charsets.US_ASCII))
+                    output.write(body)
+                    output.flush()
+                    val input = socket.getInputStream()
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(256)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        val text = out.toString(Charsets.ISO_8859_1.name())
+                        if (text.contains("\r\n\r\n") && text.contains("RIFF")) {
+                            afterHeader()
+                            out.write(input.readBytes())
+                            break
+                        }
+                    }
+                    return out.toString(Charsets.ISO_8859_1.name())
                 }
             } catch (error: Exception) {
                 last = error

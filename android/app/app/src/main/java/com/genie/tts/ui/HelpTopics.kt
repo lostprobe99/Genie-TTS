@@ -29,6 +29,7 @@ internal sealed class HelpPiece {
     data class Bullets(val lines: List<String>) : HelpPiece()
     data class Files(val names: List<String>) : HelpPiece()
     data class Tips(val lines: List<Pair<String, String>>) : HelpPiece()
+    data class Warn(val value: String) : HelpPiece()
     data object Copy : HelpPiece()
 }
 
@@ -119,10 +120,12 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                         HelpPiece.Tips(
                             listOf(
                                 text(R.string.help_screen_battery) to text(R.string.help_screen_battery_body),
+                                text(R.string.help_screen_launch) to text(R.string.help_screen_launch_body),
                                 text(R.string.help_screen_lock) to text(R.string.help_screen_lock_body),
                                 text(R.string.help_screen_notice) to text(R.string.help_screen_notice_body),
                             ),
                         ),
+                        HelpPiece.Warn(text(R.string.help_screen_warn)),
                     ),
                 ),
                 HelpQuestion(
@@ -291,6 +294,7 @@ private fun HelpQuestion.plain(port: Int): String {
                 is HelpPiece.Bullets -> piece.lines.forEach { append(it) }
                 is HelpPiece.Files -> piece.names.forEach { append(it) }
                 is HelpPiece.Tips -> piece.lines.forEach { append(it.first).append(it.second) }
+                is HelpPiece.Warn -> append(piece.value)
                 HelpPiece.Copy -> append(localTts(port))
             }
         }
@@ -394,6 +398,7 @@ private fun questionCard(
             is HelpPiece.Bullets -> body.addView(bulletsBlock(list, piece.lines))
             is HelpPiece.Files -> body.addView(filesBlock(list, piece.names))
             is HelpPiece.Tips -> body.addView(tipsBlock(list, piece.lines))
+            is HelpPiece.Warn -> body.addView(warnBlock(list, piece.value))
             HelpPiece.Copy -> body.addView(copyBlock(list, port, onCopy))
         }
     }
@@ -480,6 +485,25 @@ private fun filesBlock(list: LinearLayout, names: List<String>): View {
         })
     }
     return box
+}
+
+private fun warnBlock(list: LinearLayout, value: String): View {
+    return TextView(list.context).apply {
+        text = value
+        textSize = 12f
+        setTextColor(tone(list, R.color.amber_ink))
+        setLineSpacing(dp(list, 2).toFloat(), 1f)
+        setPadding(dp(list, 10), dp(list, 8), dp(list, 10), dp(list, 8))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(list, 12).toFloat()
+            setColor(tone(list, R.color.amber_wash))
+            setStroke(dp(list, 1), tone(list, R.color.amber_line))
+        }
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(list, 8) }
+    }
 }
 
 private fun tipsBlock(list: LinearLayout, lines: List<Pair<String, String>>): View {

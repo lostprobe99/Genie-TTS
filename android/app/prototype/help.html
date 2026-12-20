@@ -260,7 +260,7 @@
 </button>
 <div class="faq-content px-3.5 pb-4 pt-1 text-xs text-slate-600 space-y-2.5 block">
 <p class="leading-relaxed">
-            现代系统对离线大算力后台限制较严，为保持长时间持续朗读，建议完成以下3步加固：
+            现代系统对离线大算力后台限制较严，为保持长时间持续朗读，建议完成以下4步加固：
           </p>
 <div class="grid grid-cols-1 gap-2">
 <div class="flex items-start space-x-2.5 p-2 rounded-xl bg-slate-50">
@@ -271,20 +271,28 @@
 </div>
 </div>
 <div class="flex items-start space-x-2.5 p-2 rounded-xl bg-slate-50">
+<span class="material-symbols-outlined text-emerald-600 text-base mt-0.5">rocket_launch</span>
+<div>
+<span class="font-bold text-slate-800 block text-[11px]">2. 应用启动管理改为手动，并允许自启动</span>
+<span class="text-[10px] text-slate-500">设置 → 应用 → 应用启动管理 → GenieTTS，关掉「自动管理」。在手动管理里打开「允许自启动」「允许关联启动」「允许后台活动」。荣耀等机型在阅读占着前台时，还会限制后台应用的算力。电池优化设成无限制之后，仍要打开这三项。</span>
+</div>
+</div>
+<div class="flex items-start space-x-2.5 p-2 rounded-xl bg-slate-50">
 <span class="material-symbols-outlined text-emerald-600 text-base mt-0.5">lock</span>
 <div>
-<span class="font-bold text-slate-800 block text-[11px]">2. 多任务卡片上锁</span>
+<span class="font-bold text-slate-800 block text-[11px]">3. 多任务卡片上锁</span>
 <span class="text-[10px] text-slate-500">呼出手机多任务界面，长按或下拉 GenieTTS 卡片，点击「小锁」图标避免一键清理。</span>
 </div>
 </div>
 <div class="flex items-start space-x-2.5 p-2 rounded-xl bg-slate-50">
 <span class="material-symbols-outlined text-emerald-600 text-base mt-0.5">notifications_active</span>
 <div>
-<span class="font-bold text-slate-800 block text-[11px]">3. 保持前台通知栏常驻</span>
+<span class="font-bold text-slate-800 block text-[11px]">4. 保持前台通知栏常驻</span>
 <span class="text-[10px] text-slate-500">开启后通知栏留着「朗读接口开着」。请勿关掉这个应用的通知，否则系统可能会把接口收掉。</span>
 </div>
 </div>
 </div>
+<p class="leading-relaxed px-2.5 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200">警告：完成这些设置后，持续进行 TTS 时，会大幅增加手机的耗电量。</p>
 </div>
 </div>
 <!-- Question 2.2 -->
