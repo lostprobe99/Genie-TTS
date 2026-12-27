@@ -44,7 +44,7 @@ class EnglishG2p(files: G2pFiles) {
         possessive: Boolean = false,
         spellBesideDigits: Boolean = false,
     ): IntArray {
-        val phones = queryWord(word, spellBesideDigits).toMutableList()
+        val phones = pronouncePhones(word, spellBesideDigits).toMutableList()
         if (possessive && phones.isNotEmpty()) {
             phones += possessiveEnding(phones.last())
         }
@@ -54,9 +54,22 @@ class EnglishG2p(files: G2pFiles) {
     /** True when [word] has a CMU first pronunciation (after hot words and dropped keys). */
     fun inDictionary(word: String): Boolean = word.lowercase() in cmu
 
+    private fun pronouncePhones(original: String, spellBesideDigits: Boolean): List<String> {
+        val word = original.lowercase()
+        if (!spellBesideDigits && word !in cmu && isShortVowelless(word)) {
+            val spelled = spellLetters(original)
+            if (spelled.isNotEmpty()) return spelled
+        }
+        return queryWord(original, spellBesideDigits)
+    }
+
     private fun queryWord(original: String, spellBesideDigits: Boolean = false): List<String> {
         val word = original.lowercase()
         if (spellBesideDigits && isAllCapsLetters(original)) {
+            val spelled = spellLetters(original)
+            if (spelled.isNotEmpty()) return spelled
+        }
+        if (spellBesideDigits && isShortLetterChunk(original)) {
             val spelled = spellLetters(original)
             if (spelled.isNotEmpty()) return spelled
         }
@@ -69,6 +82,10 @@ class EnglishG2p(files: G2pFiles) {
         cmu[word]?.let {
             if (original == "A") return listOf("AH0")
             return it
+        }
+        if (spellBesideDigits && isLetterChunk(original)) {
+            val spelled = spellLetters(original)
+            if (spelled.isNotEmpty()) return spelled
         }
         if (isAllCapsLetters(original)) {
             pronounceSegments(word)?.let { return it }
@@ -180,6 +197,17 @@ class EnglishG2p(files: G2pFiles) {
 
         private fun isAllCapsLetters(text: String): Boolean =
             text.length >= 2 && text.all { it in 'A'..'Z' }
+
+        private fun isLetterChunk(text: String): Boolean =
+            text.isNotEmpty() && text.all { it in 'A'..'Z' || it in 'a'..'z' }
+
+        /** mt7981 / 7nm: one or two letters beside digits are read as letters. */
+        private fun isShortLetterChunk(text: String): Boolean =
+            text.length in 1..2 && isLetterChunk(text)
+
+        /** ppt / txt: short vowelless tokens missing from CMU are spelled. */
+        private fun isShortVowelless(word: String): Boolean =
+            word.length in 2..4 && word.all { it in 'a'..'z' } && word.none { it in "aeiou" }
 
         /** Matches Python str.istitle() for namedict lookups. */
         private fun isTitleCase(text: String): Boolean {

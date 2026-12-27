@@ -87,7 +87,7 @@ class MixedSpeechTest {
         assertArrayEquals(ids("K", "Y", "UW1", "K", "Y", "UW1"), english.pronounce("QQ"))
         assertArrayEquals(ids("D", "IY1", "D", "IY1", "OW1", "EH1", "S"), english.pronounce("DDOS"))
         assertArrayEquals(ids("EH1", "N", "EH1", "K", "S", "JH", "IY1"), english.pronounce("NXG"))
-        assertFalse(english.pronounce("ppt").contentEquals(ids("P", "IY1", "P", "IY1", "T", "IY1")))
+        assertArrayEquals(ids("P", "IY1", "P", "IY1", "T", "IY1"), english.pronounce("ppt"))
         assertArrayEquals(ids("S", "IY1", "M", "EY1", "K"), english.pronounce("CMAKE"))
         assertArrayEquals(english.pronounce("cmake"), english.pronounce("CMAKE"))
         assertArrayEquals(english.pronounce("CMake"), english.pronounce("CMAKE"))
@@ -112,6 +112,38 @@ class MixedSpeechTest {
             english.pronounce("M")
         assertArrayEquals(expected, spoken.ids)
         assertArrayEquals(ids("R", "AE1", "K", "S"), english.pronounce("RAX"))
+    }
+
+    @Test
+    fun unitsShortCodesAndVowellessAcronymsAreSpelled() {
+        val files = G2pFiles.fromDirectory(assets())
+        val chinese = ChineseFrontend(files)
+        val english = EnglishG2p(files)
+        val mixed = MixedSpeech(chinese, english)
+
+        assertArrayEquals(
+            chinese.phones("。").ids + chinese.phones("7").ids + english.pronounce("N") + english.pronounce("M"),
+            mixed.speak("7nm").ids,
+        )
+        assertArrayEquals(
+            chinese.phones("。").ids +
+                english.pronounce("M") +
+                english.pronounce("T") +
+                chinese.phones("7981").ids,
+            mixed.speak("mt7981").ids,
+        )
+        assertArrayEquals(ids("M", "AW1", "N", "T"), english.pronounce("mt"))
+        assertArrayEquals(english.pronounce("win"), english.pronounce("win", spellBesideDigits = true))
+        assertArrayEquals(
+            chinese.phones("。").ids + english.pronounce("win") + chinese.phones("10").ids,
+            mixed.speak("win10").ids,
+        )
+        assertArrayEquals(
+            chinese.phones("。").ids + english.pronounce("iPhone") + chinese.phones("14").ids,
+            mixed.speak("iPhone14").ids,
+        )
+        assertArrayEquals(ids("P", "IY1", "P", "IY1", "T", "IY1"), english.pronounce("ppt"))
+        assertFalse(english.pronounce("arxiv").contentEquals(ids("EY1", "AA1", "R", "EH1", "K", "S", "AY1", "V", "IY1")))
     }
 
     @Test
