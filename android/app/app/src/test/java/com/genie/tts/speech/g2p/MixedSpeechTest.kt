@@ -179,6 +179,27 @@ class MixedSpeechTest {
     }
 
     @Test
+    fun unknownEnglishPhonesAreDroppedOneByOne() {
+        val logs = ArrayList<Triple<String, List<String>, Int>>()
+        val english = EnglishG2p(G2pFiles.fromDirectory(assets())) { word, dropped, kept ->
+            logs.add(Triple(word, dropped, kept))
+        }
+        assertArrayEquals(
+            ids("HH", "AH0", "L", "OW1"),
+            english.toIds("hello", listOf("HH", "AH0", "ZZZ", "L", "OW1")),
+        )
+        assertEquals(listOf(Triple("hello", listOf("ZZZ"), 4)), logs)
+
+        logs.clear()
+        assertArrayEquals(IntArray(0), english.toIds("zzz", listOf("ZZZ", "QQQ")))
+        assertEquals(listOf(Triple("zzz", listOf("ZZZ", "QQQ"), 0)), logs)
+
+        logs.clear()
+        assertArrayEquals(ids("-"), english.toIds("quote", listOf("'")))
+        assertTrue(logs.isEmpty())
+    }
+
+    @Test
     fun englishWordIsInsertedBesideChinese() {
         val files = G2pFiles.fromDirectory(assets())
         val chinese = ChineseFrontend(files)

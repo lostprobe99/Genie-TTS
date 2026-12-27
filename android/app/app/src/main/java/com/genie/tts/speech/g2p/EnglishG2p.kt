@@ -5,7 +5,10 @@ package com.genie.tts.speech.g2p
  * CMU → all-caps WordSegment if it splits, otherwise letters → title-case name dict → possessive → hyphen → WordSegment → neural predict.
  * Homographs keep master's table; without POS the non-matching reading is used.
  */
-class EnglishG2p(files: G2pFiles) {
+class EnglishG2p(
+    files: G2pFiles,
+    private val onUnknownPhones: ((word: String, dropped: List<String>, kept: Int) -> Unit)? = null,
+) {
     private val symbolAt: List<String>
     private val symbolId = HashMap<String, Int>()
     private val cmu = HashMap<String, List<String>>()
@@ -48,7 +51,26 @@ class EnglishG2p(files: G2pFiles) {
         if (possessive && phones.isNotEmpty()) {
             phones += possessiveEnding(phones.last())
         }
-        return toIds(phones)
+        return toIds(original = word, phones = phones)
+    }
+
+    /**
+     * Keep phones that are in symbols.txt, same as EnglishG2P.replace_phs.
+     * `'` becomes `-`. Unknown phones are dropped one by one, not the whole word.
+     */
+    internal fun toIds(original: String, phones: List<String>): IntArray {
+        if (phones.isEmpty()) return IntArray(0)
+        val ids = ArrayList<Int>(phones.size)
+        val dropped = ArrayList<String>()
+        for (phone in phones) {
+            val mapped = if (phone == "'") "-" else phone
+            val id = symbolId[mapped]
+            if (id != null) ids.add(id) else dropped.add(phone)
+        }
+        if (dropped.isNotEmpty()) {
+            onUnknownPhones?.invoke(original, dropped, ids.size)
+        }
+        return ids.toIntArray()
     }
 
     /** True when [word] has a CMU first pronunciation (after hot words and dropped keys). */
@@ -168,15 +190,6 @@ class EnglishG2p(files: G2pFiles) {
         "S", "Z", "SH", "ZH", "CH", "JH" -> listOf("AH0", "Z")
         "P", "T", "K", "F", "TH" -> listOf("S")
         else -> listOf("Z")
-    }
-
-    private fun toIds(phones: List<String>): IntArray {
-        if (phones.isEmpty()) return IntArray(0)
-        val ids = IntArray(phones.size)
-        for (index in phones.indices) {
-            ids[index] = symbolId[phones[index]] ?: return IntArray(0)
-        }
-        return ids
     }
 
     private fun loadDict(files: G2pFiles, name: String, target: HashMap<String, List<String>>) {

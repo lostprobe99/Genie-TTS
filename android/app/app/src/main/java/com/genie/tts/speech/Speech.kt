@@ -194,7 +194,18 @@ internal class Speech(
     private fun mixed(): MixedSpeech {
         mixed?.let { return it }
         val files = G2pFiles { name -> openAsset("g2p/$name") }
-        val loaded = MixedSpeech(frontend(), EnglishG2p(files))
+        val loaded = MixedSpeech(
+            frontend(),
+            EnglishG2p(files) { word, dropped, kept ->
+                val phones = dropped.joinToString(" ")
+                val message = if (kept == 0) {
+                    "英文音素对不上，已跳过 $word，丢掉 $phones"
+                } else {
+                    "英文音素对不上，已丢掉 $word 里的 $phones，其余继续读"
+                }
+                TtsLog.add(LogLevel.WARN, LogModule.SPEECH, message)
+            },
+        )
         mixed = loaded
         return loaded
     }
