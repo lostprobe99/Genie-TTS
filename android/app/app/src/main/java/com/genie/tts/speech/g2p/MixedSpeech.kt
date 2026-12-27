@@ -5,15 +5,15 @@ internal sealed class SpeechSegment {
     class English(val count: Int) : SpeechSegment()
 }
 
-/** Phone ids for one sentence, with Chinese and English spans kept separate for bert. */
+/** 一句的音素编号。中文段和英文段分开留着，供韵律拼接。 */
 internal class SpokenText(
     val ids: IntArray,
     val segments: List<SpeechSegment>,
 )
 
 /**
- * Chinese stays on [ChineseFrontend]. Letter runs go through [EnglishG2p].
- * The leading pause is added once, same as Inference.py / GetPhonesAndBert hybrid.
+ * 中文走 [ChineseFrontend]，拉丁字母串走 [EnglishG2p]。
+ * 句首停顿只加一次，对齐 Inference.py / GetPhonesAndBert 的混合路径。
  */
 internal class MixedSpeech(
     private val chinese: ChineseFrontend,
@@ -62,13 +62,13 @@ internal class MixedSpeech(
         return SpokenText(ids.toIntArray(), segments)
     }
 
-    /** `/` and `_` between mixed tokens become a comma pause, not 每 or silence. */
+    /** 混合片段之间单独的 `/` 和 `_` 读成逗号停顿，不读「每」，也不直接丢掉。 */
     private fun isSeparatorPause(text: String): Boolean {
         val trimmed = text.trim()
         return trimmed.isNotEmpty() && trimmed.all { it == '/' || it == '_' }
     }
 
-    /** Model names like RAX3000M split into letters, digits, then letters. */
+    /** RAX3000M 这类型号会切成字母、数字、再字母。 */
     private fun besideDigit(chunks: List<TextChunk>, index: Int): Boolean {
         fun hasDigit(chunk: TextChunk?): Boolean =
             chunk is TextChunk.Han && chunk.text.any { it.isDigit() }

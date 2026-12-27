@@ -5,7 +5,7 @@ internal sealed class TextChunk {
     class En(val word: String, val possessive: Boolean) : TextChunk()
 }
 
-/** Cuts letter runs out of mixed text. Contractions and dotted initials stay in one English word. */
+/** 从混合文本里切出拉丁字母串。缩写和带点缩略留在同一个英文词里。 */
 internal object LanguageSplit {
     fun split(text: String): List<TextChunk> {
         if (text.isEmpty()) return emptyList()
@@ -45,7 +45,7 @@ internal object LanguageSplit {
         return readContraction(text, index)
     }
 
-    /** U.S.A / e.g. stay one token. Trailing sentence dots stay outside. */
+    /** U.S.A / e.g. 留成一个词。句末的点留在词外。 */
     private fun readDottedInitialism(text: String, start: Int): Int {
         if (!isSingleLetter(text, start)) return start
         var index = start
@@ -64,7 +64,7 @@ internal object LanguageSplit {
         return index + 1 == text.length || !isLetter(text[index + 1])
     }
 
-    /** Keep I'm / don't / you're in one word. `'s` stays on the possessive path. */
+    /** I'm / don't / you're 留在同一个词里。`'s` 仍走所有格。 */
     private fun readContraction(text: String, index: Int): Int {
         if (index >= text.length || !isApostrophe(text[index])) return index
         val suffix = contractionSuffix(text, index + 1) ?: return index

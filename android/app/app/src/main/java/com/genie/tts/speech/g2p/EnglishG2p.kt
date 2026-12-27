@@ -1,9 +1,9 @@
 package com.genie.tts.speech.g2p
 
 /**
- * On-device English G2P aligned with EnglishG2P._query_word:
- * CMU → all-caps WordSegment if it splits, otherwise letters → title-case name dict → possessive → hyphen → WordSegment → neural predict.
- * Homographs keep master's table; without POS the non-matching reading is used.
+ * 机上英文 G2P，对齐 EnglishG2P._query_word：
+ * CMU → 全大写先拆词，拆不开再按字母读 → 首字母大写查人名词典 → 所有格 → 连字符 → 词频拆词 → 神经网络猜读。
+ * 同形异音沿用主线表；没有词性标注时用备用读音。
  */
 class EnglishG2p(
     files: G2pFiles,
@@ -55,8 +55,8 @@ class EnglishG2p(
     }
 
     /**
-     * Keep phones that are in symbols.txt, same as EnglishG2P.replace_phs.
-     * `'` becomes `-`. Unknown phones are dropped one by one, not the whole word.
+     * 只保留 symbols.txt 里有的音素，对齐 EnglishG2P.replace_phs。
+     * `'` 改成 `-`。对不上的音素逐个丢掉，不整词丢弃。
      */
     internal fun toIds(original: String, phones: List<String>): IntArray {
         if (phones.isEmpty()) return IntArray(0)
@@ -73,7 +73,7 @@ class EnglishG2p(
         return ids.toIntArray()
     }
 
-    /** True when [word] has a CMU first pronunciation (after hot words and dropped keys). */
+    /** [word] 在 CMU 里有第一条读音时为真。热词已并入，丢掉的词条不算。 */
     fun inDictionary(word: String): Boolean = word.lowercase() in cmu
 
     private fun pronouncePhones(original: String, spellBesideDigits: Boolean): List<String> {
@@ -97,7 +97,7 @@ class EnglishG2p(
         }
         val homograph = homographs[word]
         if (homograph != null) {
-            // POS tagger is not shipped; use the non-matching reading as the default.
+            // 没有带上词性标注，默认用备用读音。
             return homograph.alt
         }
         pronounceDotted(word)?.let { return it }
@@ -132,7 +132,7 @@ class EnglishG2p(
         return cleanPredicted(neural.predict(original))
     }
 
-    /** Read glued words only when the frequency table splits them into more than one piece. */
+    /** 词频表能拆成两段以上时，才按拆开的词来读。 */
     private fun pronounceSegments(word: String): List<String>? {
         val segments = segmenter.segment(word)
         if (segments.size <= 1 || segments.joinToString("") != word) return null
@@ -141,8 +141,8 @@ class EnglishG2p(
     }
 
     /**
-     * U.S.A. / U.K. keep the dotted dictionary form when it exists.
-     * Two-letter forms do not fall back to the joined word: `us` is not U.S.
+     * U.S.A. / U.K. 有带点词条时用带点读音。
+     * 两个字母的写法不回退成连写词：`us` 不是 U.S.。
      */
     private fun pronounceDotted(word: String): List<String>? {
         if (!isDottedInitialism(word)) return null
@@ -163,7 +163,7 @@ class EnglishG2p(
         return parts.size >= 2 && parts.all { it.length == 1 && it[0] in 'a'..'z' }
     }
 
-    /** Spell A-Z when the whole token is uppercase and CMU has no entry. */
+    /** 按字母逐个读。全大写且词典没有时走这条。 */
     private fun spellLetters(original: String): List<String> {
         val phones = ArrayList<String>()
         for (ch in original) {
@@ -214,15 +214,15 @@ class EnglishG2p(
         private fun isLetterChunk(text: String): Boolean =
             text.isNotEmpty() && text.all { it in 'A'..'Z' || it in 'a'..'z' }
 
-        /** mt7981 / 7nm: one or two letters beside digits are read as letters. */
+        /** mt7981 / 7nm：紧挨数字的一到两个字母按字母读。 */
         private fun isShortLetterChunk(text: String): Boolean =
             text.length in 1..2 && isLetterChunk(text)
 
-        /** ppt / txt: short vowelless tokens missing from CMU are spelled. */
+        /** ppt / txt：词典没有、又短又没有元音的字母串按字母读。 */
         private fun isShortVowelless(word: String): Boolean =
             word.length in 2..4 && word.all { it in 'a'..'z' } && word.none { it in "aeiou" }
 
-        /** Matches Python str.istitle() for namedict lookups. */
+        /** 对齐 Python str.istitle()，供人名词典查找。 */
         private fun isTitleCase(text: String): Boolean {
             var seenCased = false
             var previousCased = false

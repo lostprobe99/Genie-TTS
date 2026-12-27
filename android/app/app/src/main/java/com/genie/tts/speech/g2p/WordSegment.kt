@@ -5,8 +5,8 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Unigram/bigram word segmentation from Genie EnglishG2P WordSegment.py.
- * Used when a glued English token is not in the CMU dictionary.
+ * 按一元、二元词频拆英文，对齐 EnglishG2P WordSegment.py。
+ * 粘在一起的英文词不在 CMU 词典里时使用。
  */
 class WordSegment(files: G2pFiles) {
     private val unigrams = HashMap<String, Double>()

@@ -6,8 +6,8 @@ import kotlin.math.exp
 import kotlin.math.tanh
 
 /**
- * GRU encoder/decoder from EnglishG2P CleanG2p.predict.
- * Weights come from checkpoint20.npz exported as eng_g2p_f32.bin.
+ * 英文神经网络猜读，对齐 EnglishG2P CleanG2p.predict 的 GRU 编解码。
+ * 权重来自 checkpoint20.npz，导出为 eng_g2p_f32.bin。
  */
 class EnglishNeuralG2p(files: G2pFiles) {
     private val graphemeId = HashMap<String, Int>()
