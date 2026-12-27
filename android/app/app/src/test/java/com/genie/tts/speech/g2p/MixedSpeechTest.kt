@@ -132,6 +132,42 @@ class MixedSpeechTest {
         assertEquals(english.pronounce("Apple").size, englishSegments.single().count)
     }
 
+    @Test
+    fun slashAndUnderscoreInMixedTextArePauses() {
+        val files = G2pFiles.fromDirectory(assets())
+        val chinese = ChineseFrontend(files)
+        val english = EnglishG2p(files)
+        val mixed = MixedSpeech(chinese, english)
+        val symbols = File(assets(), "symbols.txt").readLines().filter { it.isNotEmpty() }
+
+        val slash = mixed.speak("mediatek/filogic")
+        val slashPhones = slash.ids.map { symbols[it] }
+        assertFalse(slashPhones.contains("m") && slashPhones.contains("ei3"))
+        assertTrue(slashPhones.contains(","))
+        assertArrayEquals(
+            chinese.phones("。").ids +
+                english.pronounce("mediatek") +
+                chinese.phones(",").ids +
+                english.pronounce("filogic"),
+            slash.ids,
+        )
+
+        val under = mixed.speak("hello_world")
+        assertArrayEquals(
+            chinese.phones("。").ids +
+                english.pronounce("hello") +
+                chinese.phones(",").ids +
+                english.pronounce("world"),
+            under.ids,
+        )
+
+        assertArrayEquals(
+            chinese.infer("公里/小时").ids,
+            mixed.speak("公里/小时").ids,
+        )
+        assertTrue(chinese.infer("公里/小时").phones.contains("m"))
+    }
+
     private fun ids(vararg phones: String): IntArray {
         val symbols = HashMap<String, Int>()
         File(assets(), "symbols.txt").readLines().filter { it.isNotEmpty() }.forEachIndexed { index, line ->

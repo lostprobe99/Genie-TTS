@@ -31,7 +31,8 @@ internal class MixedSpeech(
         for ((index, chunk) in chunks.withIndex()) {
             when (chunk) {
                 is TextChunk.Han -> {
-                    val text = if (lead) "。${chunk.text}" else chunk.text
+                    val raw = if (isSeparatorPause(chunk.text)) "," else chunk.text
+                    val text = if (lead) "。$raw" else raw
                     lead = false
                     val result = chinese.phones(text)
                     if (result.ids.isEmpty()) continue
@@ -59,6 +60,12 @@ internal class MixedSpeech(
             }
         }
         return SpokenText(ids.toIntArray(), segments)
+    }
+
+    /** `/` and `_` between mixed tokens become a comma pause, not 每 or silence. */
+    private fun isSeparatorPause(text: String): Boolean {
+        val trimmed = text.trim()
+        return trimmed.isNotEmpty() && trimmed.all { it == '/' || it == '_' }
     }
 
     /** Model names like RAX3000M split into letters, digits, then letters. */
