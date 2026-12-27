@@ -60,6 +60,10 @@ class MixedSpeechTest {
         assertArrayEquals(ids("D", "IY1", "D", "IY1", "OW1", "EH1", "S"), english.pronounce("DDOS"))
         assertArrayEquals(ids("EH1", "N", "EH1", "K", "S", "JH", "IY1"), english.pronounce("NXG"))
         assertFalse(english.pronounce("ppt").contentEquals(ids("P", "IY1", "P", "IY1", "T", "IY1")))
+        assertArrayEquals(ids("S", "IY1", "M", "EY1", "K"), english.pronounce("CMAKE"))
+        assertArrayEquals(english.pronounce("cmake"), english.pronounce("CMAKE"))
+        assertArrayEquals(english.pronounce("CMake"), english.pronounce("CMAKE"))
+        assertArrayEquals(english.pronounce("dirclean"), english.pronounce("DIRCLEAN"))
     }
 
     @Test
@@ -75,7 +79,7 @@ class MixedSpeechTest {
     fun droppedAiIsNotDictionaryAy1() {
         val english = EnglishG2p(G2pFiles.fromDirectory(assets()))
         assertFalse(english.inDictionary("AI"))
-        // 词典去掉整词后按字母读：A + I，不再是原来的 AY1 整词。
+        // 词典去掉整词后拆成 a + i，不再是原来的 AY1 整词。
         assertArrayEquals(ids("AH0", "AY1"), english.pronounce("AI"))
     }
 

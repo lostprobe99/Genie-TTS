@@ -2,7 +2,7 @@ package com.genie.tts.speech.g2p
 
 /**
  * On-device English G2P aligned with EnglishG2P._query_word:
- * CMU → all-caps letters when missing from CMU → title-case name dict → possessive → hyphen → WordSegment → neural predict.
+ * CMU → all-caps WordSegment if it splits, otherwise letters → title-case name dict → possessive → hyphen → WordSegment → neural predict.
  * Homographs keep master's table; without POS the non-matching reading is used.
  */
 class EnglishG2p(files: G2pFiles) {
@@ -62,6 +62,7 @@ class EnglishG2p(files: G2pFiles) {
             return it
         }
         if (isAllCapsLetters(original)) {
+            pronounceSegments(word)?.let { return it }
             val spelled = spellLetters(original)
             if (spelled.isNotEmpty()) return spelled
         }
@@ -79,12 +80,16 @@ class EnglishG2p(files: G2pFiles) {
                 if (joined.isNotEmpty()) return joined
             }
         }
-        val segments = segmenter.segment(word)
-        if (segments.size > 1 && segments.joinToString("") == word) {
-            val joined = segments.flatMap { queryWord(it) }
-            if (joined.isNotEmpty()) return joined
-        }
+        pronounceSegments(word)?.let { return it }
         return cleanPredicted(neural.predict(original))
+    }
+
+    /** Read glued words only when the frequency table splits them into more than one piece. */
+    private fun pronounceSegments(word: String): List<String>? {
+        val segments = segmenter.segment(word)
+        if (segments.size <= 1 || segments.joinToString("") != word) return null
+        val joined = segments.flatMap { queryWord(it) }
+        return joined.ifEmpty { null }
     }
 
     /** Spell A-Z when the whole token is uppercase and CMU has no entry. */
