@@ -147,6 +147,8 @@ internal class Speech(
         prosody = null
         refBert = null
         refKey = null
+        frontend = null
+        mixed = null
     }
 
     fun dropEngine() {
