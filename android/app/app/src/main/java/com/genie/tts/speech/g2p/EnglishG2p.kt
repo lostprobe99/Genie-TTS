@@ -65,6 +65,7 @@ class EnglishG2p(files: G2pFiles) {
             // POS tagger is not shipped; use the non-matching reading as the default.
             return homograph.alt
         }
+        pronounceDotted(word)?.let { return it }
         cmu[word]?.let {
             if (original == "A") return listOf("AH0")
             return it
@@ -98,6 +99,29 @@ class EnglishG2p(files: G2pFiles) {
         if (segments.size <= 1 || segments.joinToString("") != word) return null
         val joined = segments.flatMap { queryWord(it) }
         return joined.ifEmpty { null }
+    }
+
+    /**
+     * U.S.A. / U.K. keep the dotted dictionary form when it exists.
+     * Two-letter forms do not fall back to the joined word: `us` is not U.S.
+     */
+    private fun pronounceDotted(word: String): List<String>? {
+        if (!isDottedInitialism(word)) return null
+        val core = word.trimEnd('.')
+        cmu["$core."]?.let { return it }
+        val letters = core.filter { it in 'a'..'z' }
+        if (letters.length >= 3) {
+            cmu[letters]?.let { return it }
+        }
+        val spelled = spellLetters(letters.uppercase())
+        return spelled.ifEmpty { null }
+    }
+
+    private fun isDottedInitialism(word: String): Boolean {
+        val core = word.trimEnd('.')
+        if ('.' !in core) return false
+        val parts = core.split('.')
+        return parts.size >= 2 && parts.all { it.length == 1 && it[0] in 'a'..'z' }
     }
 
     /** Spell A-Z when the whole token is uppercase and CMU has no entry. */

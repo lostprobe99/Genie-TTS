@@ -36,6 +36,34 @@ class MixedSpeechTest {
     }
 
     @Test
+    fun contractionsAndDottedInitialsStayWhole() {
+        val im = LanguageSplit.split("I'm").single() as TextChunk.En
+        assertEquals("I'm", im.word)
+        assertEquals("I'm", (LanguageSplit.split("I’m").single() as TextChunk.En).word)
+        assertEquals("don't", (LanguageSplit.split("don't").single() as TextChunk.En).word)
+        assertEquals("you're", (LanguageSplit.split("you're").single() as TextChunk.En).word)
+        val owned = LanguageSplit.split("Apple's").single() as TextChunk.En
+        assertEquals("Apple", owned.word)
+        assertTrue(owned.possessive)
+
+        val usa = LanguageSplit.split("U.S.A.")
+        assertEquals("U.S.A", (usa[0] as TextChunk.En).word)
+        assertEquals(".", (usa[1] as TextChunk.Han).text)
+        assertEquals("No", (LanguageSplit.split("No. 5")[0] as TextChunk.En).word)
+    }
+
+    @Test
+    fun contractionsAndDottedInitialsUseDictionary() {
+        val english = EnglishG2p(G2pFiles.fromDirectory(assets()))
+        assertArrayEquals(ids("AY1", "M"), english.pronounce("I'm"))
+        assertArrayEquals(ids("D", "OW1", "N", "T"), english.pronounce("don't"))
+        assertArrayEquals(ids("Y", "UH1", "R"), english.pronounce("you're"))
+        assertArrayEquals(english.pronounce("USA"), english.pronounce("U.S.A"))
+        assertArrayEquals(ids("Y", "UW2", "EH1", "S"), english.pronounce("U.S"))
+        assertFalse(english.pronounce("U.S").contentEquals(english.pronounce("us")))
+    }
+
+    @Test
     fun lexiconUsesDictionaryPossessiveAndHyphen() {
         val english = EnglishG2p(G2pFiles.fromDirectory(assets()))
         assertArrayEquals(ids("AE1", "P", "AH0", "L"), english.pronounce("Apple"))
