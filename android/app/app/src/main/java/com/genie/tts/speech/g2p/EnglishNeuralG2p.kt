@@ -1,5 +1,6 @@
 package com.genie.tts.speech.g2p
 
+import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.exp
@@ -38,20 +39,7 @@ class EnglishNeuralG2p(files: G2pFiles) {
         bosPhoneme = phonemeId.getValue("<s>")
         eosPhoneme = phonemeId.getValue("</s>")
 
-        val weights = LinkedHashMap<String, Array<FloatArray>>()
-        val flat = ByteBuffer.wrap(files.bytes("eng_g2p_f32.bin")).order(ByteOrder.LITTLE_ENDIAN)
-        for (line in files.lines("eng_g2p_shapes.txt")) {
-            val tab = line.indexOf('\t')
-            val name = line.substring(0, tab)
-            val dims = line.substring(tab + 1).split(',').map { it.toInt() }
-            val rows = if (dims.size == 1) 1 else dims[0]
-            val cols = dims.last()
-            val matrix = Array(rows) { FloatArray(cols) }
-            for (row in 0 until rows) {
-                for (col in 0 until cols) matrix[row][col] = flat.float
-            }
-            weights[name] = matrix
-        }
+        val weights = loadWeights(files)
         encEmb = weights.getValue("enc_emb")
         encWIh = weights.getValue("enc_w_ih")
         encWHh = weights.getValue("enc_w_hh")
@@ -98,6 +86,39 @@ class EnglishNeuralG2p(files: G2pFiles) {
         return preds
     }
 
+    /**
+     * 按名字取出 checkpoint 里的 12 组权重，对齐 Python np.load 后按键读取。
+     * Android 把这些数组拼进一份 bin，所以读完后必须刚好用尽，缺名字或长短不对都失败。
+     */
+    private fun loadWeights(files: G2pFiles): Map<String, Array<FloatArray>> {
+        val weights = LinkedHashMap<String, Array<FloatArray>>()
+        val flat = ByteBuffer.wrap(files.bytes("eng_g2p_f32.bin")).order(ByteOrder.LITTLE_ENDIAN)
+        try {
+            for (line in files.lines("eng_g2p_shapes.txt")) {
+                val tab = line.indexOf('\t')
+                val name = line.substring(0, tab)
+                val dims = line.substring(tab + 1).split(',').map { it.toInt() }
+                val rows = if (dims.size == 1) 1 else dims[0]
+                val cols = dims.last()
+                val matrix = Array(rows) { FloatArray(cols) }
+                for (row in 0 until rows) {
+                    for (col in 0 until cols) matrix[row][col] = flat.float
+                }
+                weights[name] = matrix
+            }
+        } catch (error: BufferUnderflowException) {
+            throw IllegalStateException("eng_g2p_f32.bin 长度不够，读不完 checkpoint 权重", error)
+        }
+        if (flat.hasRemaining()) {
+            error("eng_g2p_f32.bin 还有 ${flat.remaining()} 字节没有读完")
+        }
+        val missing = REQUIRED_WEIGHTS.filter { it !in weights }
+        if (missing.isNotEmpty()) {
+            error("checkpoint 权重缺少 ${missing.joinToString("、")}")
+        }
+        return weights
+    }
+
     private fun gruCell(
         input: FloatArray,
         state: FloatArray,
@@ -135,6 +156,11 @@ class EnglishNeuralG2p(files: G2pFiles) {
 
     companion object {
         private const val MAX_STEPS = 20
+        private val REQUIRED_WEIGHTS = listOf(
+            "enc_emb", "enc_w_ih", "enc_w_hh", "enc_b_ih", "enc_b_hh",
+            "dec_emb", "dec_w_ih", "dec_w_hh", "dec_b_ih", "dec_b_hh",
+            "fc_w", "fc_b",
+        )
         private val GRAPHEMES = listOf("<pad>", "<unk>", "</s>") + ('a'..'z').map { it.toString() }
         private val PHONEMES = listOf(
             "<pad>", "<unk>", "<s>", "</s>",
