@@ -64,6 +64,26 @@ class MixedSpeechTest {
         assertArrayEquals(english.pronounce("cmake"), english.pronounce("CMAKE"))
         assertArrayEquals(english.pronounce("CMake"), english.pronounce("CMAKE"))
         assertArrayEquals(english.pronounce("dirclean"), english.pronounce("DIRCLEAN"))
+        assertArrayEquals(ids("R", "AE1", "K", "S"), english.pronounce("RAX"))
+        assertArrayEquals(
+            ids("AA1", "R", "AH0", "EH1", "K", "S"),
+            english.pronounce("RAX", spellBesideDigits = true),
+        )
+    }
+
+    @Test
+    fun allCapsBesideDigitsAreSpelledEvenIfInDictionary() {
+        val files = G2pFiles.fromDirectory(assets())
+        val chinese = ChineseFrontend(files)
+        val english = EnglishG2p(files)
+        val mixed = MixedSpeech(chinese, english)
+        val spoken = mixed.speak("RAX3000M")
+        val expected = chinese.phones("。").ids +
+            english.pronounce("RAX", spellBesideDigits = true) +
+            chinese.phones("3000").ids +
+            english.pronounce("M")
+        assertArrayEquals(expected, spoken.ids)
+        assertArrayEquals(ids("R", "AE1", "K", "S"), english.pronounce("RAX"))
     }
 
     @Test

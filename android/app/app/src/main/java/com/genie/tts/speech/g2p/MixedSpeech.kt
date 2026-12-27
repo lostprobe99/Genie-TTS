@@ -28,7 +28,7 @@ internal class MixedSpeech(
         val ids = ArrayList<Int>()
         val segments = ArrayList<SpeechSegment>()
         var lead = true
-        for (chunk in chunks) {
+        for ((index, chunk) in chunks.withIndex()) {
             when (chunk) {
                 is TextChunk.Han -> {
                     val text = if (lead) "。${chunk.text}" else chunk.text
@@ -47,7 +47,11 @@ internal class MixedSpeech(
                             segments.add(SpeechSegment.Chinese(pause))
                         }
                     }
-                    val spoken = english.pronounce(chunk.word, chunk.possessive)
+                    val spoken = english.pronounce(
+                        chunk.word,
+                        chunk.possessive,
+                        spellBesideDigits = besideDigit(chunks, index),
+                    )
                     if (spoken.isEmpty()) continue
                     spoken.forEach { ids.add(it) }
                     segments.add(SpeechSegment.English(spoken.size))
@@ -55,5 +59,12 @@ internal class MixedSpeech(
             }
         }
         return SpokenText(ids.toIntArray(), segments)
+    }
+
+    /** Model names like RAX3000M split into letters, digits, then letters. */
+    private fun besideDigit(chunks: List<TextChunk>, index: Int): Boolean {
+        fun hasDigit(chunk: TextChunk?): Boolean =
+            chunk is TextChunk.Han && chunk.text.any { it.isDigit() }
+        return hasDigit(chunks.getOrNull(index - 1)) || hasDigit(chunks.getOrNull(index + 1))
     }
 }

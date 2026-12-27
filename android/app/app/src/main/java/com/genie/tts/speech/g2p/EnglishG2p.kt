@@ -39,8 +39,12 @@ class EnglishG2p(files: G2pFiles) {
         )
     }
 
-    fun pronounce(word: String, possessive: Boolean = false): IntArray {
-        val phones = queryWord(word).toMutableList()
+    fun pronounce(
+        word: String,
+        possessive: Boolean = false,
+        spellBesideDigits: Boolean = false,
+    ): IntArray {
+        val phones = queryWord(word, spellBesideDigits).toMutableList()
         if (possessive && phones.isNotEmpty()) {
             phones += possessiveEnding(phones.last())
         }
@@ -50,8 +54,12 @@ class EnglishG2p(files: G2pFiles) {
     /** True when [word] has a CMU first pronunciation (after hot words and dropped keys). */
     fun inDictionary(word: String): Boolean = word.lowercase() in cmu
 
-    private fun queryWord(original: String): List<String> {
+    private fun queryWord(original: String, spellBesideDigits: Boolean = false): List<String> {
         val word = original.lowercase()
+        if (spellBesideDigits && isAllCapsLetters(original)) {
+            val spelled = spellLetters(original)
+            if (spelled.isNotEmpty()) return spelled
+        }
         val homograph = homographs[word]
         if (homograph != null) {
             // POS tagger is not shipped; use the non-matching reading as the default.
