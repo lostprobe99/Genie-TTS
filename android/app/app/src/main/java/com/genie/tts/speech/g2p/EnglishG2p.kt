@@ -2,7 +2,7 @@ package com.genie.tts.speech.g2p
 
 /**
  * On-device English G2P aligned with EnglishG2P._query_word:
- * CMU → title-case name dict → possessive → hyphen → WordSegment → neural predict.
+ * CMU → all-caps letters when missing from CMU → title-case name dict → possessive → hyphen → WordSegment → neural predict.
  * Homographs keep master's table; without POS the non-matching reading is used.
  */
 class EnglishG2p(files: G2pFiles) {
@@ -61,6 +61,10 @@ class EnglishG2p(files: G2pFiles) {
             if (original == "A") return listOf("AH0")
             return it
         }
+        if (isAllCapsLetters(original)) {
+            val spelled = spellLetters(original)
+            if (spelled.isNotEmpty()) return spelled
+        }
         if (isTitleCase(original) && word in names) {
             return names.getValue(word)
         }
@@ -81,6 +85,17 @@ class EnglishG2p(files: G2pFiles) {
             if (joined.isNotEmpty()) return joined
         }
         return cleanPredicted(neural.predict(original))
+    }
+
+    /** Spell A-Z when the whole token is uppercase and CMU has no entry. */
+    private fun spellLetters(original: String): List<String> {
+        val phones = ArrayList<String>()
+        for (ch in original) {
+            val part = queryWord(ch.toString())
+            if (part.isEmpty()) return emptyList()
+            phones.addAll(part)
+        }
+        return phones
     }
 
     private fun cleanPredicted(phones: List<String>): List<String> {
@@ -125,6 +140,9 @@ class EnglishG2p(files: G2pFiles) {
 
     companion object {
         private val DROPPED = listOf("ae", "ai", "ar", "ios", "hud", "os")
+
+        private fun isAllCapsLetters(text: String): Boolean =
+            text.length >= 2 && text.all { it in 'A'..'Z' }
 
         /** Matches Python str.istitle() for namedict lookups. */
         private fun isTitleCase(text: String): Boolean {

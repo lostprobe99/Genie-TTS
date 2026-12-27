@@ -46,6 +46,20 @@ class MixedSpeechTest {
         )
         assertArrayEquals(ids("N", "AE1", "S", "AH0"), english.pronounce("NASA"))
         assertArrayEquals(ids("N", "OW1"), english.pronounce("No"))
+        assertArrayEquals(ids("AY2", "T", "R", "IH2", "P", "L", "AH0", "IY1"), english.pronounce("IEEE"))
+        assertArrayEquals(ids("Y", "UW2", "EH2", "S", "EY1"), english.pronounce("USA"))
+    }
+
+    @Test
+    fun allCapsMissingFromDictionaryIsSpelled() {
+        val english = EnglishG2p(G2pFiles.fromDirectory(assets()))
+        assertArrayEquals(ids("P", "IY1", "P", "IY1", "T", "IY1"), english.pronounce("PPT"))
+        assertArrayEquals(ids("S", "IY1", "T", "IY1", "OW1"), english.pronounce("CTO"))
+        assertArrayEquals(ids("AY1", "S", "IY1"), english.pronounce("IC"))
+        assertArrayEquals(ids("K", "Y", "UW1", "K", "Y", "UW1"), english.pronounce("QQ"))
+        assertArrayEquals(ids("D", "IY1", "D", "IY1", "OW1", "EH1", "S"), english.pronounce("DDOS"))
+        assertArrayEquals(ids("EH1", "N", "EH1", "K", "S", "JH", "IY1"), english.pronounce("NXG"))
+        assertFalse(english.pronounce("ppt").contentEquals(ids("P", "IY1", "P", "IY1", "T", "IY1")))
     }
 
     @Test
@@ -61,7 +75,7 @@ class MixedSpeechTest {
     fun droppedAiIsNotDictionaryAy1() {
         val english = EnglishG2p(G2pFiles.fromDirectory(assets()))
         assertFalse(english.inDictionary("AI"))
-        // 词典去掉整词后走 WordSegment：ai → a + i，不再是原来的 AY1 整词。
+        // 词典去掉整词后按字母读：A + I，不再是原来的 AY1 整词。
         assertArrayEquals(ids("AH0", "AY1"), english.pronounce("AI"))
     }
 
