@@ -53,7 +53,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("txt", "bin")
+        noCompress += listOf("bin")
     }
 }
 
