@@ -323,7 +323,7 @@ class MainActivity : AppCompatActivity() {
                 pickProsody.launch(arrayOf("*/*", "application/zip", "application/octet-stream"))
             },
             onDelete = ::confirmDeleteProsody,
-            onCopyPath = { copyPlain("prosody", Prosody.modelFile(filesDir).absolutePath) },
+            onCopyPath = { copyPlain("prosody", Prosody.installedFile(filesDir).absolutePath) },
         )
         serviceController.bind(::toggleService, ::commitPort)
         binding.servicePage.copyLocal.setOnClickListener {
@@ -664,12 +664,13 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun prosodyState(): ProsodySnapshot {
-        val file = Prosody.modelFile(filesDir)
+        val file = Prosody.installedFile(filesDir)
         val job = session.prosody.current()
         return ProsodySnapshot(
             ready = Prosody.isReady(filesDir),
             fileExists = file.isFile,
             fileBytes = file.length(),
+            fileName = file.name,
             filePath = file.absolutePath,
             lastModified = file.lastModified(),
             downloading = job.downloading,

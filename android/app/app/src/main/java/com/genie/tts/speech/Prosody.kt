@@ -82,12 +82,36 @@ class Prosody(
     companion object {
         const val MODEL_BYTES = 599034176L
         const val FILE_NAME = "model_fp16.onnx"
+        const val FP32_BYTES = 1197471083L
+        const val FP32_FILE_NAME = "model_fp32.onnx"
 
         fun modelFile(caseDir: File): File = File(caseDir, "roberta/$FILE_NAME")
 
-        fun isReady(caseDir: File): Boolean {
+        fun fp32File(caseDir: File): File = File(caseDir, "roberta/$FP32_FILE_NAME")
+
+        fun fp16Ready(caseDir: File): Boolean {
             val file = modelFile(caseDir)
             return file.isFile && file.length() == MODEL_BYTES
         }
+
+        fun fp32Ready(caseDir: File): Boolean {
+            val file = fp32File(caseDir)
+            return file.isFile && file.length() == FP32_BYTES && !fp16Ready(caseDir)
+        }
+
+        fun isReady(caseDir: File): Boolean = fp16Ready(caseDir) || fp32Ready(caseDir)
+
+        fun installedFile(caseDir: File): File {
+            if (fp16Ready(caseDir)) return modelFile(caseDir)
+            if (fp32Ready(caseDir)) return fp32File(caseDir)
+            val fp16 = modelFile(caseDir)
+            if (fp16.isFile) return fp16
+            val fp32 = fp32File(caseDir)
+            if (fp32.isFile) return fp32
+            return fp16
+        }
+
+        fun expectedBytes(fileName: String): Long =
+            if (fileName == FP32_FILE_NAME) FP32_BYTES else MODEL_BYTES
     }
 }

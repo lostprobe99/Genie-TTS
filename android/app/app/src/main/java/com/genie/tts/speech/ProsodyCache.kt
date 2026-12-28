@@ -19,8 +19,9 @@ internal object ProsodyCache {
     }
 
     fun inferenceFile(caseDir: File, log: (warn: Boolean, message: String) -> Unit): File {
+        if (Prosody.fp32Ready(caseDir)) return Prosody.fp32File(caseDir)
         val source = Prosody.modelFile(caseDir)
-        if (!Prosody.isReady(caseDir)) return source
+        if (!Prosody.fp16Ready(caseDir)) return source
         return prepare(source, fp32File(caseDir), log)
     }
 

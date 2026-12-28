@@ -18,13 +18,22 @@ object ProsodyPack {
         }
         try {
             unzip(input, staging)
-            val model = staging.walkTopDown().firstOrNull { it.isFile && it.name == Prosody.FILE_NAME }
-                ?: shown(R.string.prosody_zip_missing_model, "韵律模型包中缺少 ${Prosody.FILE_NAME}", Prosody.FILE_NAME)
+            val model = staging.walkTopDown().firstOrNull {
+                it.isFile && (it.name == Prosody.FILE_NAME || it.name == Prosody.FP32_FILE_NAME)
+            } ?: shown(
+                R.string.prosody_zip_missing_model,
+                "韵律模型包中缺少 ${Prosody.FILE_NAME} 或 ${Prosody.FP32_FILE_NAME}",
+                "${Prosody.FILE_NAME} 或 ${Prosody.FP32_FILE_NAME}",
+            )
             val manifest = staging.walkTopDown().firstOrNull { it.isFile && it.name == "manifest.json" }
             if (manifest != null) {
                 val json = JSONObject(manifest.readText())
                 if (json.optString("id") != "prosody") shown(R.string.prosody_not_pack, "该文件不是韵律模型包")
-                if (json.optLong("size") != Prosody.MODEL_BYTES) {
+                val declared = json.optString("file")
+                if (declared.isNotBlank() && declared != model.name) {
+                    shown(R.string.prosody_not_pack, "该文件不是韵律模型包")
+                }
+                if (json.optLong("size") != Prosody.expectedBytes(model.name)) {
                     shown(R.string.prosody_manifest_size, "韵律模型包说明里的大小不对")
                 }
             }
@@ -95,21 +104,27 @@ object ProsodyPack {
     }
 
     private fun install(filesDir: File, model: File) {
-        if (model.length() != Prosody.MODEL_BYTES) {
-            shown(
-                R.string.prosody_model_size,
-                "韵律模型大小是 ${model.length()} 字节，应为 ${Prosody.MODEL_BYTES}",
-                model.length(),
-                Prosody.MODEL_BYTES,
-            )
-        }
-        val dest = Prosody.modelFile(filesDir)
+        val destName = installedName(model.length())
+        val dest = File(filesDir, "roberta/$destName")
         dest.parentFile?.mkdirs()
+        Prosody.modelFile(filesDir).delete()
+        ProsodyCache.drop(filesDir)
         val temp = File(dest.parentFile, "${dest.name}.part")
         model.copyTo(temp, overwrite = true)
         if (dest.exists() && !dest.delete()) shown(R.string.prosody_cannot_replace, "无法替换韵律模型，请重试")
         if (!temp.renameTo(dest)) shown(R.string.prosody_cannot_save, "无法保存韵律模型，请重试")
-        ProsodyCache.drop(filesDir)
+    }
+
+    private fun installedName(bytes: Long): String = when (bytes) {
+        Prosody.MODEL_BYTES -> Prosody.FILE_NAME
+        Prosody.FP32_BYTES -> Prosody.FP32_FILE_NAME
+        else -> shown(
+            R.string.prosody_model_size,
+            "韵律模型大小是 $bytes 字节，应为 ${Prosody.MODEL_BYTES} 或 ${Prosody.FP32_BYTES}",
+            bytes,
+            Prosody.MODEL_BYTES,
+            Prosody.FP32_BYTES,
+        )
     }
 
     private fun open(url: String, existing: Long): HttpURLConnection {

@@ -106,7 +106,7 @@
     <string name="prosody_actions">模型操作与安装</string>
     <string name="prosody_download_title">从 GitHub 下载</string>
     <string name="prosody_import_title">从本地文件导入</string>
-    <string name="prosody_import_sub">请选择 prosody.zip，或直接选择 model_fp16.onnx。</string>
+    <string name="prosody_import_sub">请选择 prosody.zip 或 prosody-fp32.zip，也可以直接选择 model_fp16.onnx 或 model_fp32.onnx。</string>
     <string name="prosody_pick">选择文件</string>
     <string name="prosody_delete_title">删除当前韵律模型</string>
     <string name="prosody_delete_sub">删除后，停顿和重音效果会减弱。已导入的角色不受影响。</string>
@@ -317,7 +317,7 @@
     <string name="help_rename_body">在角色管理中长按该角色卡片。显示名称可修改，最多 20 个字；角色 ID 可复制，不可修改。包里如果留着参考音频，这里写出文件名和时长，可以试听。朗读接口里的 character_name 用角色 ID，不用这个显示名称。</string>
     <string name="help_topic_port">韵律模型与服务端口</string>
     <string name="help_q_prosody">韵律模型是否必需？GitHub 下载失败时应如何处理？</string>
-    <string name="help_prosody_body">不是必需的。未安装时仍可合成，但停顿和重音效果会减弱。应用里的下载地址是 %1$s。无法连接时，请在电脑上下载这个 zip，再到韵律模型页从本地文件导入。也可直接选择 model_fp16.onnx。模型文件必须是 %2$s 字节。</string>
+    <string name="help_prosody_body">不是必需的。未安装时仍可合成，但停顿和重音效果会减弱。应用里的下载地址是 %1$s。无法连接时，请在电脑上下载这个 zip，再到韵律模型页从本地文件导入。也可直接选择 model_fp16.onnx 或 model_fp32.onnx。fp16 模型必须是 %2$s 字节，fp32 模型必须是 %3$s 字节。</string>
     <string name="help_q_port">端口 %1$d 被占用如何解决？</string>
     <string name="help_port_body">在服务管理的「网络与端口」中，将默认端口 %1$d 改为 1 到 65535 之间的其他空闲端口。%2$s阅读软件里的地址要改成新的 %3$s。</string>
     <string name="notice_channel">朗读接口</string>
@@ -373,7 +373,7 @@
     <string name="prosody_manifest_size">韵律模型包说明里的大小不对</string>
     <string name="prosody_release_missing">当前资源版本中暂无韵律模型包，请先从本地文件导入</string>
     <string name="prosody_download_failed">下载失败（%1$d），请稍后重试</string>
-    <string name="prosody_model_size">韵律模型大小是 %1$d 字节，应为 %2$d</string>
+    <string name="prosody_model_size">韵律模型大小是 %1$d 字节，应为 %2$d 或 %3$d</string>
     <string name="prosody_cannot_replace">无法替换韵律模型，请重试</string>
     <string name="prosody_cannot_save">无法保存韵律模型，请重试</string>
     <string name="g2p_weights_short">eng_g2p_f32.bin 长度不够，读不完 checkpoint 权重</string>

@@ -155,8 +155,8 @@ internal object CharacterPack : CharacterDisk {
     }
 
     private fun moveRoberta(filesDir: File, legacy: File) {
+        if (Prosody.isReady(filesDir)) return
         val shared = Prosody.modelFile(filesDir)
-        if (shared.isFile && shared.length() == Prosody.MODEL_BYTES) return
         val old = File(legacy, "roberta/${Prosody.FILE_NAME}")
         if (!old.isFile || old.length() != Prosody.MODEL_BYTES) return
         shared.parentFile?.mkdirs()

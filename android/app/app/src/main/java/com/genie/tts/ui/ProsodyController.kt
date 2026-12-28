@@ -21,6 +21,7 @@ internal data class ProsodySnapshot(
     val ready: Boolean,
     val fileExists: Boolean,
     val fileBytes: Long,
+    val fileName: String,
     val filePath: String,
     val lastModified: Long,
     val downloading: Boolean,
@@ -60,8 +61,6 @@ internal class ProsodyController(
         onDelete: () -> Unit,
         onCopyPath: () -> Unit,
     ) {
-        model.text = Prosody.FILE_NAME
-        fileName.text = Prosody.FILE_NAME
         downloadSub.text = activity.getString(
             R.string.prosody_download_sub,
             Release.TAG,
@@ -80,6 +79,8 @@ internal class ProsodyController(
         status.setBackgroundResource(if (state.ready) R.drawable.bg_prosody_ready else R.drawable.bg_prosody_idle)
         status.setTextColor(if (state.ready) color(R.color.green_ink) else color(R.color.text_sub))
         badge.setText(if (state.ready) R.string.prosody_ready else R.string.prosody_missing)
+        model.text = state.fileName
+        fileName.text = state.fileName
         size.text = when {
             state.ready -> bytesLabel(state.fileBytes)
             state.fileExists -> activity.getString(R.string.prosody_bad_size)
@@ -90,7 +91,7 @@ internal class ProsodyController(
             state.ready -> activity.getString(R.string.prosody_written, writtenAt(state.lastModified))
             state.fileExists -> activity.getString(
                 R.string.prosody_wrong_bytes,
-                "%,d".format(Locale.US, Prosody.MODEL_BYTES),
+                "%,d".format(Locale.US, Prosody.expectedBytes(state.fileName)),
             )
             else -> activity.getString(R.string.prosody_absent)
         }
