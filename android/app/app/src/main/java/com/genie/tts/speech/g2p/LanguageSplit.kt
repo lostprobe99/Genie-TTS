@@ -31,8 +31,6 @@ internal object LanguageSplit {
         return out
     }
 
-    fun hasEnglish(text: String): Boolean = split(text).any { it is TextChunk.En }
-
     private fun readWord(text: String, start: Int): Int {
         val dotted = readDottedInitialism(text, start)
         if (dotted > start) return dotted

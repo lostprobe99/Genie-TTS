@@ -9,7 +9,6 @@ class EnglishG2p(
     files: G2pFiles,
     private val onUnknownPhones: ((word: String, dropped: List<String>, kept: Int) -> Unit)? = null,
 ) {
-    private val symbolAt: List<String>
     private val symbolId = HashMap<String, Int>()
     private val cmu = HashMap<String, List<String>>()
     private val names = HashMap<String, List<String>>()
@@ -18,12 +17,9 @@ class EnglishG2p(
     private val neural = EnglishNeuralG2p(files)
 
     init {
-        val namesList = ArrayList<String>()
         files.lines("symbols.txt").forEachIndexed { index, symbol ->
             symbolId[symbol] = index
-            namesList.add(symbol)
         }
-        symbolAt = namesList
         loadDict(files, "cmudict.txt", cmu)
         loadDict(files, "engdict_hot.txt", cmu)
         loadDict(files, "namedict.txt", names)
