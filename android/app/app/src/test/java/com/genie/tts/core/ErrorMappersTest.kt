@@ -21,6 +21,9 @@ class ErrorMappersTest {
         val error = IllegalStateException("名字不能是空的")
         assertEquals("名字不能是空的", uiText(error))
         assertEquals("名字不能是空的", failureLog(error))
+        val missing = IllegalStateException("读不到朗读资源 g2p/cmudict.txt")
+        assertEquals("读不到朗读资源 g2p/cmudict.txt", uiText(missing))
+        assertEquals("读不到朗读资源 g2p/cmudict.txt", failureLog(missing))
     }
 
     @Test

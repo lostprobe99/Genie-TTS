@@ -55,6 +55,7 @@ internal class Speech(
         requireInferenceLane()
         if (Prosody.isReady(filesDir)) referenceBert(character, threads)
         engineFor(character, threads)
+        mixed()
     }
 
     fun synthesize(
@@ -69,6 +70,7 @@ internal class Speech(
     ): List<Clip> {
         requireInferenceLane()
         onMark(true, -1)
+        mixed()
         val ready = Prosody.isReady(filesDir)
         val ref = if (ready) referenceBert(character, threads) else null
         val loaded = engineFor(character, threads)
@@ -188,14 +190,14 @@ internal class Speech(
 
     private fun frontend(): ChineseFrontend {
         frontend?.let { return it }
-        val loaded = ChineseFrontend(G2pFiles { name -> openAsset("g2p/$name") })
+        val loaded = ChineseFrontend(g2pFiles())
         frontend = loaded
         return loaded
     }
 
     private fun mixed(): MixedSpeech {
         mixed?.let { return it }
-        val files = G2pFiles { name -> openAsset("g2p/$name") }
+        val files = g2pFiles()
         val loaded = MixedSpeech(
             frontend(),
             EnglishG2p(files) { word, dropped, kept ->
@@ -210,6 +212,15 @@ internal class Speech(
         )
         mixed = loaded
         return loaded
+    }
+
+    /** 朗读资源打不开时给出中文原因，避免主屏只看到「这句没有读出来」。 */
+    private fun g2pFiles(): G2pFiles = G2pFiles { name ->
+        try {
+            openAsset("g2p/$name")
+        } catch (error: Exception) {
+            throw IllegalStateException("读不到朗读资源 g2p/$name", error)
+        }
     }
 
     private fun prosodySession(threads: Int): Prosody {
