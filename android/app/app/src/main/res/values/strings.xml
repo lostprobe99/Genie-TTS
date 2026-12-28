@@ -209,6 +209,16 @@
     <string name="log_level_warn">WARN</string>
     <string name="log_level_error">ERROR</string>
     <string name="log_level_debug">DEBUG</string>
+    <string name="log_module_all">全部模块</string>
+    <string name="log_module_web">朗读接口</string>
+    <string name="log_module_speech">语音合成</string>
+    <string name="log_module_monitor">性能监控</string>
+    <string name="log_module_service">服务</string>
+    <string name="log_module_character">角色管理</string>
+    <string name="log_module_prosody">韵律</string>
+    <string name="log_module_app">应用</string>
+    <string name="log_expand_machine">展开机器详情</string>
+    <string name="log_collapse_machine">收起机器详情</string>
     <string name="copied">已复制</string>
     <string name="exported">已导出</string>
     <string name="export_failed">导出失败</string>

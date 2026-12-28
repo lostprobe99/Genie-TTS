@@ -248,8 +248,13 @@ internal class TtsServer(
         log(
             LogLevel.INFO,
             LogModule.WEB,
-            "$host 请求 ${request.characterName} split=${request.splitSentence} " +
-                "${request.text.length}字 ${preview(request.text)}",
+            requestLogLine(
+                host,
+                request.characterName,
+                request.splitSentence,
+                request.text.length,
+                preview(request.text),
+            ),
         )
         client.soTimeout = 0
         val cancelled = AtomicBoolean(false)

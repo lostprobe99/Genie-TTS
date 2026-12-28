@@ -6,7 +6,11 @@ import com.genie.tts.core.ZoneTemp
 import com.genie.tts.core.cpuPercents
 import com.genie.tts.core.heartbeatStallMs
 import com.genie.tts.core.importanceText
+import com.genie.tts.core.MachineState
+import com.genie.tts.core.MachineTemps
 import com.genie.tts.core.machineLine
+import com.genie.tts.core.machineState
+import com.genie.tts.core.zoneTemps
 import com.genie.tts.core.parseCpuTotal
 import com.genie.tts.core.parseProcessJiffies
 import com.genie.tts.core.parseZoneTemp
@@ -120,9 +124,21 @@ class TtsProtocolTest {
         )
         assertEquals("电池 36.2°C 机身 38.4°C CPU温 48.0°C", temps)
         assertEquals("严重", thermalStatusText(3))
-        val line = machineLine("请求后", 75, 200, 980, 1400, 5600, temps, "中等", "本段")
+        val line = machineLine(
+            "请求后",
+            75,
+            200,
+            980,
+            1400,
+            5600,
+            zoneTemps(
+                36.2f,
+                listOf(ZoneTemp("cpu-0-0", 48.0f), ZoneTemp("skin-therm", 38.4f), ZoneTemp("battery", 36.0f)),
+            ),
+            "中等",
+        )
         assertEquals(
-            "请求后 本段整机CPU 75% 本进程 200% 内存 本进程 980MB 可用 1400/5600MB 电池 36.2°C 机身 38.4°C CPU温 48.0°C 热状态 中等",
+            "请求后 | CPU: 整机=  75%, 本进程= 200%; 内存: 本进程=  980MB, 可用= 1400MB, 总量= 5600MB; 温度: 电池=36.2°C, 机身=38.4°C, CPU= 48.0°C, 热状态=中等; 状态: 进程=--, 电池优化=--, 省电=--, Doze=--, 屏幕=--, 唤醒锁=--",
             line,
         )
     }
@@ -140,10 +156,24 @@ class TtsProtocolTest {
             wakeHeld = true,
         )
         assertEquals("进程 前台服务 电池优化 限制中 省电 开 Doze 关 屏幕 亮 唤醒锁 持有", process)
-        val line = machineLine("请求前", null, null, 4100, 1800, 12000, "", "轻微", "此前", process)
+        val line = machineLine(
+            "请求前",
+            null,
+            null,
+            4100,
+            1800,
+            12000,
+            MachineTemps(),
+            "轻微",
+            machineState(125, false, true, false, true, true),
+        )
         assertEquals(
-            "请求前 CPU 采样中 内存 本进程 4100MB 可用 1800/12000MB 热状态 轻微 进程 前台服务 电池优化 限制中 省电 开 Doze 关 屏幕 亮 唤醒锁 持有",
+            "请求前 | CPU: 整机=  --%, 本进程=  --%; 内存: 本进程= 4100MB, 可用= 1800MB, 总量=12000MB; 温度: 电池=  --°C, 机身=  --°C, CPU=   --°C, 热状态=轻微; 状态: 进程=前台服务, 电池优化=限制中, 省电=开, Doze=关, 屏幕=亮, 唤醒锁=持有",
             line,
+        )
+        assertEquals(
+            MachineState("前台服务", "限制中", "开", "关", "亮", true),
+            machineState(125, false, true, false, true, true),
         )
         assertNull(heartbeatStallMs(1_000, 3_200))
         assertEquals(52_600L, heartbeatStallMs(1_000, 53_600))
@@ -181,6 +211,7 @@ class TtsProtocolTest {
             assertEquals(48, audio.size)
             assertEquals("feibi", seen.single().characterName)
             assertFalse(seen.single().splitSentence)
+            assertTrue(logs.any { it.contains("请求 | feibi, split=false, 2字 | 你好") })
             assertTrue(logs.any { it.contains("第 1 段") && it.contains("音频") && it.contains("你好") })
             assertTrue(logs.any { it.contains("完成") && it.contains("1段") })
             assertEquals(1, calls)

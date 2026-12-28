@@ -48,6 +48,8 @@ class LogFilterTest {
     @Test
     fun copyKeepsTheNewestLinesInOrder() {
         val lines = (1..5).map { parseLogLine("2026-11-09 10:00:0$it.000 INFO 服务 第 $it 行", it.toLong()) }
+        assertEquals("服务", lines.first().module)
+        assertEquals("第 1 行", lines.first().message)
         val (all, allCount) = recentLogText(lines, 10_000)
         assertEquals(5, allCount)
         assertEquals(lines.joinToString("\n", postfix = "\n") { it.raw }, all)
@@ -55,5 +57,13 @@ class LogFilterTest {
         val (recent, count) = recentLogText(lines, oneLine * 2)
         assertEquals(2, count)
         assertEquals(lines.takeLast(2).joinToString("\n", postfix = "\n") { it.raw }, recent)
+    }
+
+    @Test
+    fun moduleChipKeepsOnlyThatModule() {
+        val mixed = entries + LogLine("2026-11-08", "18:18:54.000", LogLevel.INFO, "Web", "127.0.0.1 完成 1段", seq = 15)
+        val shown = shownLogLines(mixed, DEFAULT_LOG_LEVELS, "", "Web")
+        assertEquals(listOf(14L, 15L), shown.map { it.seq })
+        assertEquals(1, newShownLines(mixed, DEFAULT_LOG_LEVELS, "", after = 14, module = "Web"))
     }
 }

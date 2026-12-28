@@ -128,6 +128,23 @@ internal fun processClause(
     return parts.joinToString(" ")
 }
 
+internal data class MachineTemps(
+    val battery: Float? = null,
+    val skin: Float? = null,
+    val cpu: Float? = null,
+)
+
+internal data class MachineState(
+    val process: String? = null,
+    val batteryOpt: String? = null,
+    val powerSave: String? = null,
+    val doze: String? = null,
+    val screen: String? = null,
+    val wakeHeld: Boolean? = null,
+)
+
+internal const val MONITOR_EVENT_WIDTH = 6
+
 internal fun machineLine(
     label: String,
     machineCpu: Int?,
@@ -135,20 +152,66 @@ internal fun machineLine(
     processMb: Int,
     availMb: Int,
     totalMb: Int,
-    temps: String,
+    temps: MachineTemps,
     thermal: String?,
-    cpuPrefix: String,
-    process: String = "",
+    state: MachineState = MachineState(),
 ): String {
-    val cpu = if (machineCpu == null || processCpu == null) {
-        "CPU 采样中"
-    } else {
-        "${cpuPrefix}整机CPU ${machineCpu}% 本进程 ${processCpu}%"
-    }
-    val heat = listOfNotNull(temps.takeIf { it.isNotBlank() }, thermal?.let { "热状态 $it" })
-    val state = listOfNotNull(process.takeIf { it.isNotBlank() })
-    return (listOf(label, cpu, "内存 本进程 ${processMb}MB 可用 ${availMb}/${totalMb}MB") + heat + state)
-        .joinToString(" ")
+    val cpu = "CPU: 整机=${cpuPercent(machineCpu)}, 本进程=${cpuPercent(processCpu)}"
+    val memory = "内存: 本进程=${memoryMb(processMb)}, 可用=${memoryMb(availMb)}, 总量=${memoryMb(totalMb)}"
+    val heat = "温度: 电池=${tempField(temps.battery, 6)}, 机身=${tempField(temps.skin, 6)}, " +
+        "CPU=${tempField(temps.cpu, 7)}, 热状态=${thermalField(thermal)}"
+    val status = "状态: 进程=${stateField(state.process)}, 电池优化=${stateField(state.batteryOpt)}, " +
+        "省电=${stateField(state.powerSave)}, Doze=${stateField(state.doze)}, " +
+        "屏幕=${stateField(state.screen)}, 唤醒锁=${wakeField(state.wakeHeld)}"
+    return "${padDisplayEnd(label, MONITOR_EVENT_WIDTH)} | $cpu; $memory; $heat; $status"
+}
+
+internal fun zoneTemps(battery: Float?, zones: List<ZoneTemp>): MachineTemps {
+    val skin = zones.filter { zone ->
+        val type = zone.type.lowercase(Locale.US)
+        type.contains("skin") || type.contains("quiet") || type.contains("board")
+    }.maxByOrNull { it.celsius }
+    val cpu = zones.filter { zone ->
+        val type = zone.type.lowercase(Locale.US)
+        type.contains("cpu") || type.contains("soc")
+    }.maxByOrNull { it.celsius }
+    return MachineTemps(battery, skin?.celsius, cpu?.celsius)
+}
+
+internal fun machineState(
+    importance: Int?,
+    ignoringBatteryOptimizations: Boolean?,
+    powerSave: Boolean?,
+    deviceIdle: Boolean?,
+    interactive: Boolean?,
+    wakeHeld: Boolean,
+): MachineState = MachineState(
+    process = importance?.let(::importanceText),
+    batteryOpt = ignoringBatteryOptimizations?.let { if (it) "已忽略" else "限制中" },
+    powerSave = powerSave?.let { if (it) "开" else "关" },
+    doze = deviceIdle?.let { if (it) "开" else "关" },
+    screen = interactive?.let { if (it) "亮" else "灭" },
+    wakeHeld = wakeHeld,
+)
+
+private fun cpuPercent(value: Int?): String =
+    (value?.toString() ?: "--").padStart(4) + "%"
+
+private fun memoryMb(value: Int): String = "${value}MB".padStart(7)
+
+private fun tempField(value: Float?, width: Int): String {
+    val text = if (value == null) "--°C" else "${celsiusText(value)}°C"
+    return text.padStart(width)
+}
+
+private fun thermalField(value: String?): String = padDisplayEnd(value?.takeIf { it.isNotBlank() } ?: "--", 4)
+
+private fun stateField(value: String?): String = value?.takeIf { it.isNotBlank() } ?: "--"
+
+private fun wakeField(held: Boolean?): String = when (held) {
+    true -> "持有"
+    false -> "未持有"
+    null -> "--"
 }
 
 private fun celsiusText(value: Float): String = "%.1f".format(Locale.US, value)
@@ -158,12 +221,11 @@ internal class MachineProbe(private val context: Context) {
     private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
 
     @Synchronized
-    fun snapshot(label: String, cpuPrefix: String, wakeHeld: Boolean = false): String {
+    fun snapshot(label: String, wakeHeld: Boolean = false): String {
         val current = readCpu()
         val percents = if (current != null && last != null) cpuPercents(last!!, current, cores) else null
         if (current != null) last = current
         val memory = readMemory()
-        val temps = temperatureClause(readBattery(), readZones())
         return machineLine(
             label,
             percents?.first,
@@ -171,14 +233,13 @@ internal class MachineProbe(private val context: Context) {
             memory.processMb,
             memory.availMb,
             memory.totalMb,
-            temps,
+            zoneTemps(readBattery(), readZones()),
             readThermalStatus(),
-            cpuPrefix,
             readProcess(wakeHeld),
         )
     }
 
-    private fun readProcess(wakeHeld: Boolean): String {
+    private fun readProcess(wakeHeld: Boolean): MachineState {
         val importance = runCatching {
             val state = ActivityManager.RunningAppProcessInfo()
             ActivityManager.getMyMemoryState(state)
@@ -191,7 +252,7 @@ internal class MachineProbe(private val context: Context) {
         val powerSave = power?.let { runCatching { it.isPowerSaveMode }.getOrNull() }
         val idle = power?.let { runCatching { it.isDeviceIdleMode }.getOrNull() }
         val interactive = power?.let { runCatching { it.isInteractive }.getOrNull() }
-        return processClause(importance, ignoring, powerSave, idle, interactive, wakeHeld)
+        return machineState(importance, ignoring, powerSave, idle, interactive, wakeHeld)
     }
 
     private fun readCpu(): CpuSample? {

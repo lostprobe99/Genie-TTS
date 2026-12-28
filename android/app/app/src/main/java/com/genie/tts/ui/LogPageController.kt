@@ -5,14 +5,22 @@ import com.genie.tts.databinding.ItemLogLineBinding
 import androidx.core.content.ContextCompat
 import com.genie.tts.R
 import com.genie.tts.core.DEFAULT_LOG_LEVELS
+import com.genie.tts.core.LogGroupMark
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.LogLine
+import com.genie.tts.core.LogModule
+import com.genie.tts.core.LogPresentation
 import com.genie.tts.core.TtsLog
+import com.genie.tts.core.assignLogGroups
 import com.genie.tts.core.newShownLines
+import com.genie.tts.core.presentLogLine
 import com.genie.tts.core.recentLogText
 import com.genie.tts.core.shownLogLines
 import com.genie.tts.service.ServiceStates
 import com.genie.tts.core.toggleLogLevel
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Color
@@ -50,12 +58,20 @@ internal class LogPageController(
     private val isVisible: () -> Boolean,
 ) {
     private var levels: Set<LogLevel> = DEFAULT_LOG_LEVELS
+    private var module: String? = null
+    private val expanded = HashSet<Long>()
     private val query: EditText = binding.logsPage.logQuery
     private val list: RecyclerView = binding.logsPage.logList
     private val empty: TextView = binding.logsPage.logEmpty
     private val end: TextView = binding.logsPage.logEnd
     private val newLines: TextView = binding.logsPage.logNewLines
-    private val rows = LogRowAdapter { copyLine(it) }
+    private val rows = LogRowAdapter(
+        onLongPress = { copyLine(it) },
+        onToggleExpand = { seq ->
+            if (!expanded.add(seq)) expanded.remove(seq)
+            render(follow = false)
+        },
+    )
     private val autoScroll: SwitchCompat = binding.logsPage.logAutoScroll
     private var atBottom = true
     private var shownSeq = 0L
@@ -94,6 +110,14 @@ internal class LogPageController(
         binding.logsPage.logFilterWarn.setOnClickListener { toggle(LogLevel.WARN) }
         binding.logsPage.logFilterError.setOnClickListener { toggle(LogLevel.ERROR) }
         binding.logsPage.logFilterDebug.setOnClickListener { toggle(LogLevel.DEBUG) }
+        binding.logsPage.logModuleAll.setOnClickListener { selectModule(null) }
+        binding.logsPage.logModuleWeb.setOnClickListener { selectModule(LogModule.WEB.label) }
+        binding.logsPage.logModuleSpeech.setOnClickListener { selectModule(LogModule.SPEECH.label) }
+        binding.logsPage.logModuleMonitor.setOnClickListener { selectModule(LogModule.MONITOR.label) }
+        binding.logsPage.logModuleService.setOnClickListener { selectModule(LogModule.SERVICE.label) }
+        binding.logsPage.logModuleCharacter.setOnClickListener { selectModule(LogModule.CHARACTER.label) }
+        binding.logsPage.logModuleProsody.setOnClickListener { selectModule(LogModule.PROSODY.label) }
+        binding.logsPage.logModuleApp.setOnClickListener { selectModule(LogModule.APP.label) }
         query.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -122,18 +146,28 @@ internal class LogPageController(
             return
         }
         paintCounts(entries)
-        val waiting = newShownLines(entries, levels, query.text.toString(), shownSeq)
+        val waiting = newShownLines(entries, levels, query.text.toString(), shownSeq, module)
         newLines.text = activity.getString(R.string.log_new_lines, waiting)
         newLines.visibility = if (waiting > 0) View.VISIBLE else View.GONE
     }
 
     fun render(follow: Boolean, reset: Boolean = false) {
         val entries = TtsLog.entries()
-        val shown = shownLogLines(entries, levels, query.text.toString())
+        val shown = shownLogLines(entries, levels, query.text.toString(), module)
         paintCounts(entries)
         shownSeq = entries.lastOrNull()?.seq ?: 0L
         newLines.visibility = View.GONE
-        rows.submit(shown)
+        val groups = assignLogGroups(shown)
+        rows.submit(
+            shown.mapIndexed { index, line ->
+                LogRowItem(
+                    line = line,
+                    presentation = presentLogLine(line, line.seq in expanded),
+                    group = groups[index],
+                    expanded = line.seq in expanded,
+                )
+            },
+        )
         val nothing = shown.isEmpty()
         empty.visibility = if (nothing) View.VISIBLE else View.GONE
         empty.text = activity.getString(if (entries.isEmpty()) R.string.log_empty else R.string.log_none)
@@ -162,6 +196,14 @@ internal class LogPageController(
         paintChip(binding.logsPage.logFilterWarn, LogLevel.WARN, entries.count { it.level == LogLevel.WARN })
         paintChip(binding.logsPage.logFilterError, LogLevel.ERROR, entries.count { it.level == LogLevel.ERROR })
         paintChip(binding.logsPage.logFilterDebug, LogLevel.DEBUG, entries.count { it.level == LogLevel.DEBUG })
+        paintModuleChip(binding.logsPage.logModuleAll, null)
+        paintModuleChip(binding.logsPage.logModuleWeb, LogModule.WEB.label)
+        paintModuleChip(binding.logsPage.logModuleSpeech, LogModule.SPEECH.label)
+        paintModuleChip(binding.logsPage.logModuleMonitor, LogModule.MONITOR.label)
+        paintModuleChip(binding.logsPage.logModuleService, LogModule.SERVICE.label)
+        paintModuleChip(binding.logsPage.logModuleCharacter, LogModule.CHARACTER.label)
+        paintModuleChip(binding.logsPage.logModuleProsody, LogModule.PROSODY.label)
+        paintModuleChip(binding.logsPage.logModuleApp, LogModule.APP.label)
         paintBanner()
         binding.logsPage.logCount.text =
             activity.getString(R.string.log_count, entries.size, bytesLabel(TtsLog.bytes()))
@@ -169,6 +211,11 @@ internal class LogPageController(
 
     private fun toggle(level: LogLevel) {
         levels = toggleLogLevel(levels, level)
+        if (isVisible()) render(follow = false, reset = true)
+    }
+
+    private fun selectModule(next: String?) {
+        module = next
         if (isVisible()) render(follow = false, reset = true)
     }
 
@@ -201,9 +248,11 @@ internal class LogPageController(
     }
 
     private fun copyLine(line: LogLine) {
-        val text = listOf(line.date, line.time, line.level.name, line.module, line.message)
-            .filter { it.isNotBlank() }
-            .joinToString(" ")
+        val text = line.raw.ifBlank {
+            listOf(line.date, line.time, line.level.name, line.module, line.message)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+        }
         val clipboard = activity.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("tts-log", text))
         Toast.makeText(activity, activity.getString(R.string.copied), Toast.LENGTH_SHORT).show()
@@ -227,6 +276,16 @@ internal class LogPageController(
         }
         binding.logsPage.logBannerDot.backgroundTintList =
             android.content.res.ColorStateList.valueOf(if (running) color(R.color.teal_live) else color(R.color.slate))
+    }
+
+    private fun paintModuleChip(view: TextView, value: String?) {
+        val selected = module == value
+        view.setTextColor(if (selected) Color.WHITE else color(R.color.slate_text))
+        view.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        view.background = GradientDrawable().apply {
+            cornerRadius = activity.dimen(R.dimen.dp_16)
+            setColor(if (selected) color(R.color.teal_press) else color(R.color.mist))
+        }
     }
 
     private fun paintChip(view: TextView, level: LogLevel?, count: Int) {
@@ -271,17 +330,25 @@ internal class LogPageController(
     }
 }
 
+private data class LogRowItem(
+    val line: LogLine,
+    val presentation: LogPresentation,
+    val group: LogGroupMark,
+    val expanded: Boolean,
+)
+
 private class LogRowAdapter(
     private val onLongPress: (LogLine) -> Unit,
+    private val onToggleExpand: (Long) -> Unit,
 ) : RecyclerView.Adapter<LogRowAdapter.Holder>() {
-    private val rows = ArrayList<LogLine>()
+    private val rows = ArrayList<LogRowItem>()
 
-    fun submit(items: List<LogLine>) {
+    fun submit(items: List<LogRowItem>) {
         val old = rows.toList()
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = old.size
             override fun getNewListSize() = items.size
-            override fun areItemsTheSame(a: Int, b: Int) = old[a].seq == items[b].seq
+            override fun areItemsTheSame(a: Int, b: Int) = old[a].line.seq == items[b].line.seq
             override fun areContentsTheSame(a: Int, b: Int) = old[a] == items[b] && (a == 0) == (b == 0)
         })
         rows.clear()
@@ -297,10 +364,11 @@ private class LogRowAdapter(
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        holder.bind(rows[position], position == 0, onLongPress)
+        holder.bind(rows[position], position == 0, onLongPress, onToggleExpand)
     }
 
     class Holder(row: ItemLogLineBinding) : RecyclerView.ViewHolder(row.root) {
+        private val groupBar: View = row.logRowGroup
         private val divider: View = row.logRowDivider
         private val date: TextView = row.logRowDate
         private val time: TextView = row.logRowTime
@@ -308,9 +376,22 @@ private class LogRowAdapter(
         private val module: TextView = row.logRowModule
         private val index: TextView = row.logRowIndex
         private val message: TextView = row.logRowMessage
+        private val detail: TextView = row.logRowDetail
+        private val expand: TextView = row.logRowExpand
 
-        fun bind(line: LogLine, first: Boolean, onLongPress: (LogLine) -> Unit) {
+        fun bind(
+            item: LogRowItem,
+            first: Boolean,
+            onLongPress: (LogLine) -> Unit,
+            onToggleExpand: (Long) -> Unit,
+        ) {
+            val line = item.line
+            val shown = item.presentation
             itemView.setBackgroundColor(rowColor(line.level))
+            groupBar.visibility = if (item.group.group > 0) View.VISIBLE else View.INVISIBLE
+            groupBar.setBackgroundColor(
+                color(if (item.group.warn) R.color.amber_mark else R.color.teal),
+            )
             divider.visibility = if (first) View.GONE else View.VISIBLE
             date.visibility = if (line.date.isBlank()) View.GONE else View.VISIBLE
             date.text = line.date
@@ -319,11 +400,51 @@ private class LogRowAdapter(
             paintLevel(line.level)
             module.text = if (line.module.isBlank()) "" else "[${line.module}]"
             index.text = "#%03d".format(Locale.US, line.seq)
-            message.text = line.message
+            if (shown.detailOnly) {
+                message.visibility = View.GONE
+                detail.visibility = View.VISIBLE
+                detail.text = shown.detail ?: shown.primary
+            } else {
+                message.visibility = View.VISIBLE
+                message.text = emphasize(shown.primary, shown.boldParts)
+                if (shown.detail.isNullOrBlank()) {
+                    detail.visibility = View.GONE
+                } else {
+                    detail.visibility = View.VISIBLE
+                    detail.text = shown.detail
+                }
+            }
+            if (shown.expandable) {
+                expand.visibility = View.VISIBLE
+                expand.text = itemView.context.getString(
+                    if (item.expanded) R.string.log_collapse_machine else R.string.log_expand_machine,
+                )
+                expand.setOnClickListener { onToggleExpand(line.seq) }
+            } else {
+                expand.visibility = View.GONE
+                expand.setOnClickListener(null)
+            }
             itemView.setOnLongClickListener {
                 onLongPress(line)
                 true
             }
+        }
+
+        private fun emphasize(text: String, parts: List<String>): CharSequence {
+            if (parts.isEmpty()) return text
+            val spanned = SpannableString(text)
+            parts.forEach { part ->
+                val start = text.indexOf(part)
+                if (start >= 0) {
+                    spanned.setSpan(
+                        StyleSpan(Typeface.BOLD),
+                        start,
+                        start + part.length,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+            }
+            return spanned
         }
 
         private fun paintLevel(value: LogLevel) {

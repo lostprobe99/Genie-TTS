@@ -17,6 +17,15 @@ internal data class TtsRequest(
 
 internal fun secondsText(ms: Double): String = "%.1f".format(Locale.US, ms / 1000.0)
 
+/** 朗读接口第一条请求日志。字段保持原写法，只用 ASCII 分隔符隔开。 */
+internal fun requestLogLine(
+    host: String,
+    character: String,
+    split: Boolean,
+    chars: Int,
+    preview: String,
+): String = "$host 请求 | $character, split=$split, ${chars}字 | $preview"
+
 internal data class SegmentNote(val text: String, val level: LogLevel)
 
 internal fun segmentLine(

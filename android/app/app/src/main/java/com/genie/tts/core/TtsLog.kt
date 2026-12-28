@@ -36,8 +36,10 @@ internal data class LogLine(
 )
 
 private val STAMPED = Regex(
-    """^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}\.\d{3}) (DEBUG|INFO|WARN|ERROR) (\S+) (.*)$""",
+    """^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}\.\d{3}) (DEBUG|INFO|WARN|ERROR)\s+(\S+)\s+(.*)$""",
 )
+internal const val LOG_LEVEL_WIDTH = 5
+internal const val LOG_MODULE_WIDTH = 8
 private val LEGACY = Regex("""^(\d{2}:\d{2}:\d{2}\.\d{3})\s+(.*)$""")
 
 /**
@@ -141,7 +143,7 @@ internal object TtsLog {
     private fun put(level: LogLevel, module: String, message: String) {
         val (date, time) = stamp()
         val body = message.replace("\r\n", " ").replace('\n', ' ')
-        val raw = "$date $time ${level.name} $module $body"
+        val raw = formatLogLine(date, time, level, module, body)
         synchronized(lock) {
             lines.addLast(LogLine(date, time, level, module, body, nextSeq++, raw))
             while (lines.size > MAX_LINES) lines.removeFirst()
@@ -242,6 +244,26 @@ internal fun stackLines(error: Throwable, limit: Int): List<String> {
     if (all.size <= limit) return all
     return all.take(limit) + "  … 还有 ${all.size - limit} 行"
 }
+
+/** 中文等宽按 2 列，ASCII 按 1 列。模块名和事件名都按这个宽度补空格。 */
+internal fun displayWidth(text: String): Int {
+    var width = 0
+    for (ch in text) width += if (ch.code < 0x80) 1 else 2
+    return width
+}
+
+internal fun padDisplayEnd(text: String, width: Int): String {
+    val pad = (width - displayWidth(text)).coerceAtLeast(0)
+    return text + " ".repeat(pad)
+}
+
+internal fun formatLogLine(
+    date: String,
+    time: String,
+    level: LogLevel,
+    module: String,
+    body: String,
+): String = "$date $time ${level.name.padEnd(LOG_LEVEL_WIDTH)} ${padDisplayEnd(module, LOG_MODULE_WIDTH)} $body"
 
 internal fun parseLogLine(raw: String, seq: Long = 0): LogLine {
     STAMPED.matchEntire(raw)?.let { match ->
