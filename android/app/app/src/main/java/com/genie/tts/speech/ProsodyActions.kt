@@ -59,6 +59,7 @@ internal class ProsodyActions(
                 downloadPack { done, total ->
                     store.update { it.copy(downloading = true, downloadDone = done, downloadTotal = total) }
                 }
+                prepareCache()
                 log(LogLevel.INFO, "已下载韵律模型")
             } catch (error: Exception) {
                 log(LogLevel.ERROR, "下载失败 ${detail(error)}", error)
@@ -75,6 +76,7 @@ internal class ProsodyActions(
             try {
                 dropProsody()
                 open().use { importPack(it, name) }
+                prepareCache()
                 log(LogLevel.INFO, "已导入韵律模型")
             } catch (error: Exception) {
                 log(LogLevel.ERROR, "导入失败 ${detail(error)}", error)
@@ -98,6 +100,12 @@ internal class ProsodyActions(
             } finally {
                 finish()
             }
+        }
+    }
+
+    private fun prepareCache() {
+        ProsodyCache.inferenceFile(filesDir) { warn, message ->
+            log(if (warn) LogLevel.WARN else LogLevel.INFO, message)
         }
     }
 

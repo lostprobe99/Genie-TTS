@@ -233,7 +233,9 @@ internal class Speech(
         prosody?.let { return it }
         val loaded = Prosody(
             OrtEnvironment.getEnvironment(),
-            Prosody.modelFile(filesDir),
+            ProsodyCache.inferenceFile(filesDir) { warn, message ->
+                TtsLog.add(if (warn) LogLevel.WARN else LogLevel.INFO, LogModule.PROSODY, message)
+            },
             threads,
             openAsset("roberta/vocab.txt"),
         )

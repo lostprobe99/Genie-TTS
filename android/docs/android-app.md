@@ -186,6 +186,8 @@
 
 模型文件大小必须是 599,034,176 字节。对不上就视为没装好。再次导入会替换原来的那一份。
 
+下载、导入成功后，或者已经装好但还没有缓存时，应用把 `model_fp16.onnx` 转成同目录的 `model_fp32.onnx`，之后推理用这份 fp32。转换只做一次。缓存还在、并且和当前这份 fp16 对得上时，再次加载直接用缓存。转换失败时删掉半成品，继续用原来的 fp16，并在韵律日志里记下原因。页面上仍显示导入的 `model_fp16.onnx` 和它的大小。fp32 缓存大约 1.2 GB。删除韵律包时，这份缓存一起删掉。再次导入会先去掉旧的 fp32，再重新转换。
+
 韵律包和角色包在单独的资源 release 里，不跟应用安装包放在一起。文件名固定是 `prosody.zip`，根目录只有 `manifest.json` 和 `model_fp16.onnx`。应用里的下载地址是：
 
 https://github.com/lostprobe99/Genie-TTS/releases/download/packs-0.0.1/prosody.zip

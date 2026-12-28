@@ -109,6 +109,7 @@ object ProsodyPack {
         model.copyTo(temp, overwrite = true)
         if (dest.exists() && !dest.delete()) shown(R.string.prosody_cannot_replace, "无法替换韵律模型，请重试")
         if (!temp.renameTo(dest)) shown(R.string.prosody_cannot_save, "无法保存韵律模型，请重试")
+        ProsodyCache.drop(filesDir)
     }
 
     private fun open(url: String, existing: Long): HttpURLConnection {
