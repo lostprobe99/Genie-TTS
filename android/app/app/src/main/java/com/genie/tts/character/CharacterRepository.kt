@@ -1,5 +1,7 @@
 package com.genie.tts.character
 
+import com.genie.tts.R
+import com.genie.tts.core.shown
 import java.io.File
 import java.io.InputStream
 import kotlin.random.Random
@@ -44,14 +46,14 @@ internal class CharacterRepository(private val store: CharacterStore) : Characte
             if (replaced) {
                 val saved = File(filesDir, "$BACKUP_PREFIX${info.id}")
                 saved.deleteRecursively()
-                if (!dest.renameTo(saved)) error("无法替换已有角色 ${info.id}，请重试")
+                if (!dest.renameTo(saved)) shown(R.string.role_cannot_replace, "无法替换已有角色 ${info.id}，请重试", info.id)
                 backup = saved
             } else {
                 dest.parentFile?.mkdirs()
             }
             if (!staged.root.renameTo(dest)) {
                 backup?.renameTo(dest)
-                error("无法保存角色 ${info.id}，请重试")
+                shown(R.string.role_cannot_save, "无法保存角色 ${info.id}，请重试", info.id)
             }
             installed = dest
             val chosen = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: previous?.name?.trim()?.takeIf { it.isNotEmpty() }
@@ -81,7 +83,7 @@ internal class CharacterRepository(private val store: CharacterStore) : Characte
 
     override fun rename(info: CharacterInfo, name: String) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) error("显示名称不能为空")
+        if (trimmed.isEmpty()) shown(R.string.name_empty, "显示名称不能为空")
         store.rename(info.id, trimmed)
     }
 

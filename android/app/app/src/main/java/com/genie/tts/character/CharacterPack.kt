@@ -1,6 +1,8 @@
 package com.genie.tts.character
 
+import com.genie.tts.R
 import com.genie.tts.core.AppFailure
+import com.genie.tts.core.shown
 import com.genie.tts.speech.Prosody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -85,10 +87,10 @@ internal object CharacterPack : CharacterDisk {
         val manifest = items
             .filter { it.name.substringAfterLast('/') == CharacterPackSchema.MANIFEST && safeZipPath(it.name) }
             .minByOrNull { it.name.count { char -> char == '/' } }
-            ?: error("压缩包中缺少 manifest.json")
+            ?: shown(R.string.pack_missing_manifest_peek, "压缩包中缺少 manifest.json")
         val json = JSONObject(readZipEntry(channel, manifest, 1_000_000).toString(Charsets.UTF_8))
         val id = CharacterPackSchema.normalizeId(json.optString("id"))
-        if (!CharacterPackSchema.isValidId(id)) error("角色 ID 无效")
+        if (!CharacterPackSchema.isValidId(id)) shown(R.string.role_id_invalid, "角色 ID 无效")
         val packName = json.optString("name").ifBlank { displayName(id) }
         val refText = json.optString(CharacterPackSchema.KEY_REF_TEXT)
         val audio = items
@@ -99,7 +101,7 @@ internal object CharacterPack : CharacterDisk {
 
     fun readNamed(channel: FileChannel, name: String): ByteArray {
         val item = catalog(channel).firstOrNull { it.name == name && safeZipPath(it.name) }
-            ?: error("压缩包里没有参考音频")
+            ?: shown(R.string.pack_no_ref_audio, "压缩包里没有参考音频")
         return readZipEntry(channel, item, MAX_AUDIO_BYTES)
     }
 
@@ -148,7 +150,7 @@ internal object CharacterPack : CharacterDisk {
         val json = JSONObject(manifest.readText())
         val raw = json.optString("id").ifBlank { json.optString("character") }.ifBlank { "feibi" }
         val id = CharacterPackSchema.normalizeId(raw)
-        if (!CharacterPackSchema.isValidId(id)) error("旧目录里的角色 ID 不合法")
+        if (!CharacterPackSchema.isValidId(id)) shown(R.string.legacy_id_invalid, "旧目录里的角色 ID 不合法")
         return id
     }
 
@@ -180,7 +182,7 @@ internal object CharacterPack : CharacterDisk {
         if (direct.isFile) return direct
         val nested = staging.listFiles().orEmpty().filter { it.isDirectory && CharacterPackSchema.manifestFile(it).isFile }
         if (nested.size == 1) return CharacterPackSchema.manifestFile(nested[0])
-        error("压缩包里没有 manifest.json")
+        shown(R.string.pack_missing_manifest, "压缩包里没有 manifest.json")
     }
 
     private fun assembleParts(root: File) {
@@ -206,17 +208,19 @@ internal object CharacterPack : CharacterDisk {
             }
             if (temp.length() != expected) {
                 temp.delete()
-                error("$name 大小不对")
+                shown(R.string.pack_part_size, "$name 大小不对", name)
             }
-            if (dest.exists() && !dest.delete()) error("无法覆盖 $name")
-            if (!temp.renameTo(dest)) error("无法保存 $name")
+            if (dest.exists() && !dest.delete()) shown(R.string.pack_cannot_overwrite, "无法覆盖 $name", name)
+            if (!temp.renameTo(dest)) shown(R.string.pack_cannot_save_file, "无法保存 $name", name)
         }
     }
 
     private fun validate(root: File, manifest: JSONObject) {
-        if (manifest.optInt("format", 0) != CharacterPackSchema.FORMAT) error("这个包不是可导入的角色模型包")
+        if (manifest.optInt("format", 0) != CharacterPackSchema.FORMAT) {
+            shown(R.string.pack_not_importable, "这个包不是可导入的角色模型包")
+        }
         val id = CharacterPackSchema.normalizeId(manifest.optString("id"))
-        if (!CharacterPackSchema.isValidId(id)) error("角色 ID 无效")
+        if (!CharacterPackSchema.isValidId(id)) shown(R.string.role_id_invalid, "角色 ID 无效")
         if (manifest.optString(CharacterPackSchema.KEY_REF_TEXT).isBlank()) incomplete("角色包缺少参考原文")
         if (manifest.optInt(CharacterPackSchema.KEY_SAMPLE_RATE, 0) <= 0) incomplete("角色包缺少采样率")
         val tensors = manifest.optJSONObject(CharacterPackSchema.KEY_TENSORS) ?: incomplete("角色包缺少张量")
@@ -227,7 +231,15 @@ internal object CharacterPack : CharacterDisk {
             val shape = spec.getJSONArray("shape")
             val dims = LongArray(shape.length()) { shape.getLong(it) }
             val expected = CharacterPackSchema.tensorBytes(spec.getString("dtype"), dims)
-            if (file.length() != expected) error("$name 大小是 ${file.length()} 字节，应为 $expected")
+            if (file.length() != expected) {
+                shown(
+                    R.string.pack_tensor_size,
+                    "$name 大小是 ${file.length()} 字节，应为 $expected",
+                    name,
+                    file.length(),
+                    expected,
+                )
+            }
         }
         val sizes = manifest.optJSONObject("model_sizes")
         for (name in CharacterPackSchema.MODEL_NAMES) {
@@ -236,7 +248,7 @@ internal object CharacterPack : CharacterDisk {
             rejectPointer(file)
             if (file.length() < CharacterPackSchema.MIN_MODEL_BYTES) incomplete("$name 太小，不是模型")
             if (sizes != null && sizes.has(name) && file.length() != sizes.getLong(name)) {
-                error("$name 大小和说明不一致")
+                shown(R.string.pack_size_mismatch, "$name 大小和说明不一致", name)
             }
         }
     }
@@ -244,7 +256,7 @@ internal object CharacterPack : CharacterDisk {
     fun read(root: File): CharacterInfo {
         val manifest = JSONObject(CharacterPackSchema.manifestFile(root).readText())
         val id = CharacterPackSchema.normalizeId(manifest.optString("id").ifBlank { manifest.optString("character") })
-        if (!CharacterPackSchema.isValidId(id)) error("角色 ID 无效")
+        if (!CharacterPackSchema.isValidId(id)) shown(R.string.role_id_invalid, "角色 ID 无效")
         val saved = File(root, CharacterPackSchema.LEGACY_NAME_FILE).takeIf { it.isFile }?.readText()?.trim()
         val name = saved?.takeIf { it.isNotEmpty() } ?: manifest.optString("name").ifBlank { displayName(id) }
         val refText = manifest.optString(CharacterPackSchema.KEY_REF_TEXT)
@@ -271,18 +283,18 @@ internal object CharacterPack : CharacterDisk {
                 val entry = zip.nextEntry ?: break
                 if (entry.isDirectory) continue
                 val name = entry.name.trimStart('/', '\\').replace('\\', '/')
-                if (name.isEmpty() || name.split('/').any { it == ".." }) error("压缩包路径不安全")
+                if (name.isEmpty() || name.split('/').any { it == ".." }) shown(R.string.zip_unsafe, "压缩包路径不安全")
                 val dest = File(root, name)
                 dest.parentFile?.mkdirs()
                 val rootPath = root.canonicalPath + File.separator
-                if (!dest.canonicalPath.startsWith(rootPath)) error("压缩包路径不安全")
+                if (!dest.canonicalPath.startsWith(rootPath)) shown(R.string.zip_unsafe, "压缩包路径不安全")
                 dest.outputStream().use { output ->
                     val buffer = ByteArray(256 * 1024)
                     while (true) {
                         val count = zip.read(buffer)
                         if (count < 0) break
                         written += count
-                        if (written > MAX_ENTRY_BYTES) error("压缩包过大")
+                        if (written > MAX_ENTRY_BYTES) shown(R.string.zip_too_large, "压缩包过大")
                         output.write(buffer, 0, count)
                     }
                 }
@@ -319,7 +331,7 @@ internal object CharacterPack : CharacterDisk {
         val header = ByteBuffer.wrap(bytes, eocd, 22).slice().order(ByteOrder.LITTLE_ENDIAN)
         val cdSize = header.getInt(12).toLong() and 0xffffffffL
         val cdOffset = header.getInt(16).toLong() and 0xffffffffL
-        if (cdSize == 0xffffffffL || cdOffset == 0xffffffffL || cdSize > 20_000_000L) error("压缩包过大")
+        if (cdSize == 0xffffffffL || cdOffset == 0xffffffffL || cdSize > 20_000_000L) shown(R.string.zip_too_large, "压缩包过大")
         if (cdOffset < 0 || cdOffset + cdSize > fileSize) incomplete("压缩包不完整")
         val directory = readAt(channel, cdOffset, cdSize.toInt())
         val items = mutableListOf<ZipItem>()
@@ -333,7 +345,7 @@ internal object CharacterPack : CharacterDisk {
             val extraLen = directory.getShort(start + 30).toInt() and 0xffff
             val commentLen = directory.getShort(start + 32).toInt() and 0xffff
             val offset = directory.getInt(start + 42).toLong() and 0xffffffffL
-            if (compressed == 0xffffffffL || size == 0xffffffffL || offset == 0xffffffffL) error("压缩包过大")
+            if (compressed == 0xffffffffL || size == 0xffffffffL || offset == 0xffffffffL) shown(R.string.zip_too_large, "压缩包过大")
             val nameBytes = ByteArray(nameLen)
             directory.position(start + 46)
             if (directory.remaining() < nameLen) incomplete("压缩包不完整")
@@ -348,14 +360,14 @@ internal object CharacterPack : CharacterDisk {
     }
 
     private fun readZipEntry(channel: FileChannel, item: ZipItem, limit: Long): ByteArray {
-        if (item.size > limit || item.compressedSize > limit) error("压缩包里的文件太大")
-        if (item.method != 0 && item.method != 8) error("无法读取参考音频")
+        if (item.size > limit || item.compressedSize > limit) shown(R.string.zip_entry_too_large, "压缩包里的文件太大")
+        if (item.method != 0 && item.method != 8) shown(R.string.ref_audio_unreadable, "无法读取参考音频")
         val local = readAt(channel, item.offset, 30)
         if (local.getInt(0) != 0x04034b50) incomplete("压缩包不完整")
         val nameLen = local.getShort(26).toInt() and 0xffff
         val extraLen = local.getShort(28).toInt() and 0xffff
         val dataStart = item.offset + 30L + nameLen + extraLen
-        if (item.compressedSize > Int.MAX_VALUE) error("参考音频太大")
+        if (item.compressedSize > Int.MAX_VALUE) shown(R.string.ref_audio_too_large, "参考音频太大")
         val compressed = readAt(channel, dataStart, item.compressedSize.toInt())
         val raw = ByteArray(item.compressedSize.toInt())
         compressed.get(raw)
@@ -373,13 +385,13 @@ internal object CharacterPack : CharacterDisk {
                     continue
                 }
                 produced += count
-                if (produced > limit) error("压缩包里的文件太大")
+                if (produced > limit) shown(R.string.zip_entry_too_large, "压缩包里的文件太大")
                 output.write(buffer, 0, count)
             }
-            if (!inflater.finished()) error("无法读取参考音频")
+            if (!inflater.finished()) shown(R.string.ref_audio_unreadable, "无法读取参考音频")
             output.toByteArray()
         } catch (error: DataFormatException) {
-            error("无法读取参考音频")
+            shown(R.string.ref_audio_unreadable, "无法读取参考音频")
         } finally {
             inflater.end()
         }

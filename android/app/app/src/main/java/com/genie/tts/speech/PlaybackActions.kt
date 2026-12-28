@@ -1,6 +1,8 @@
 package com.genie.tts.speech
 
+import com.genie.tts.R
 import com.genie.tts.core.StateStore
+import com.genie.tts.core.UiStrings
 import com.genie.tts.core.uiText
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
@@ -14,6 +16,9 @@ internal data class PlaybackState(
     val previewId: String? = null,
     val active: Int = -1,
     val note: String = "",
+    val noteProgress: Boolean = false,
+    val notePlayingLine: Boolean = false,
+    val noteWarn: Boolean = false,
     val focusGranted: Boolean = true,
     val banner: String? = null,
     val bannerOwned: Boolean = false,
@@ -61,6 +66,9 @@ internal class PlaybackActions(
                 previewId = null,
                 active = -1,
                 note = "",
+                noteProgress = false,
+                notePlayingLine = false,
+                noteWarn = false,
                 banner = null,
                 bannerOwned = true,
             )
@@ -74,7 +82,18 @@ internal class PlaybackActions(
     }
 
     fun showStopped() {
-        store.update { it.copy(note = "已停止", playing = false, banner = null, bannerOwned = true) }
+        val stopped = StatusNote(UiStrings.get(R.string.synth_stopped), progress = true)
+        store.update {
+            it.copy(
+                note = stopped.text,
+                noteProgress = stopped.progress,
+                notePlayingLine = stopped.playingLine,
+                noteWarn = stopped.warn,
+                playing = false,
+                banner = null,
+                bannerOwned = true,
+            )
+        }
     }
 
     fun hideBanner() {
@@ -90,7 +109,10 @@ internal class PlaybackActions(
                 previewId = id,
                 active = -1,
                 note = "",
-                banner = "正在加载模型",
+                noteProgress = false,
+                notePlayingLine = false,
+                noteWarn = false,
+                banner = UiStrings.get(R.string.loading_model),
                 bannerOwned = true,
             )
         }
@@ -111,6 +133,9 @@ internal class PlaybackActions(
                 previewId = null,
                 active = -1,
                 note = "",
+                noteProgress = false,
+                notePlayingLine = false,
+                noteWarn = false,
                 banner = null,
                 bannerOwned = true,
             )
@@ -127,6 +152,9 @@ internal class PlaybackActions(
                 previewId = null,
                 active = -1,
                 note = "",
+                noteProgress = false,
+                notePlayingLine = false,
+                noteWarn = false,
                 banner = null,
                 bannerOwned = true,
                 alert = message,
@@ -145,7 +173,10 @@ internal class PlaybackActions(
                 kind = PlaybackKind.Sentences,
                 previewId = null,
                 active = -1,
-                note = "正在开始播放",
+                note = UiStrings.get(R.string.play_starting),
+                noteProgress = true,
+                notePlayingLine = false,
+                noteWarn = false,
                 focusGranted = true,
                 banner = null,
                 bannerOwned = true,
@@ -171,18 +202,17 @@ internal class PlaybackActions(
                             if (cancelled()) return@sink
                             store.update { state ->
                                 if (ticket != generation.get()) state
-                                else state.copy(
-                                    focusGranted = granted,
-                                    note = playLine(index, 0, samples.size, clip.sampleRate, quiet, granted),
-                                )
+                                else state.withNote(
+                                    playLine(index, 0, samples.size, clip.sampleRate, quiet, granted),
+                                ).copy(focusGranted = granted)
                             }
                         },
                         { played, total ->
                             if (cancelled()) return@sink
                             store.update { state ->
                                 if (ticket != generation.get()) state
-                                else state.copy(
-                                    note = playLine(index, played, total, clip.sampleRate, quiet, state.focusGranted),
+                                else state.withNote(
+                                    playLine(index, played, total, clip.sampleRate, quiet, state.focusGranted),
                                 )
                             }
                         },
@@ -196,7 +226,10 @@ internal class PlaybackActions(
                         playing = false,
                         kind = PlaybackKind.None,
                         active = -1,
-                        note = "播放结束",
+                        note = UiStrings.get(R.string.play_finished),
+                        noteProgress = true,
+                        notePlayingLine = false,
+                        noteWarn = false,
                         banner = null,
                         bannerOwned = true,
                     )
@@ -210,6 +243,9 @@ internal class PlaybackActions(
                         kind = PlaybackKind.None,
                         active = -1,
                         note = uiText(error),
+                        noteProgress = false,
+                        notePlayingLine = false,
+                        noteWarn = false,
                         banner = null,
                         bannerOwned = true,
                     )
@@ -229,7 +265,7 @@ internal class PlaybackActions(
                 note = "",
                 focusGranted = true,
                 bannerOwned = true,
-                banner = if (quiet) "该句音频接近静音" else "正在开始试听",
+                banner = UiStrings.get(if (quiet) R.string.sentence_quiet else R.string.preview_starting),
             )
         }
         player.start(
@@ -298,22 +334,30 @@ internal class PlaybackActions(
         sampleRate: Int,
         quiet: Boolean,
         granted: Boolean,
-    ): String {
-        val clock = "${formatCount(played, sampleRate)}/${formatCount(total, sampleRate)} 秒"
-        val head = "正在播放第 ${index + 1} 句 · $clock"
+    ): StatusNote {
+        val clock = UiStrings.get(R.string.audio_clock, formatCount(played, sampleRate), formatCount(total, sampleRate))
+        val head = UiStrings.get(R.string.play_line, index + 1, clock)
         return when {
-            quiet -> "$head，该句音频接近静音"
-            !granted -> "音频可能被其他应用占用。$head"
-            else -> head
+            quiet -> StatusNote(
+                UiStrings.get(R.string.play_line_quiet, head),
+                progress = true,
+                playingLine = true,
+                warn = true,
+            )
+            !granted -> StatusNote(
+                UiStrings.get(R.string.note_with_busy, UiStrings.get(R.string.audio_busy), head),
+                warn = true,
+            )
+            else -> StatusNote(head, progress = true, playingLine = true)
         }
     }
 
     private fun previewLine(played: Int, total: Int, sampleRate: Int, quiet: Boolean, granted: Boolean): String {
-        val clock = "${formatCount(played, sampleRate)}/${formatCount(total, sampleRate)} 秒"
+        val clock = UiStrings.get(R.string.audio_clock, formatCount(played, sampleRate), formatCount(total, sampleRate))
         return when {
-            quiet -> "正在试听 $clock，该句音频接近静音"
-            !granted -> "音频可能被其他应用占用。正在试听 $clock"
-            else -> "正在试听 $clock"
+            quiet -> UiStrings.get(R.string.preview_line_quiet, clock)
+            !granted -> UiStrings.get(R.string.note_with_busy, UiStrings.get(R.string.audio_busy), UiStrings.get(R.string.preview_line, clock))
+            else -> UiStrings.get(R.string.preview_line, clock)
         }
     }
 
@@ -322,6 +366,13 @@ internal class PlaybackActions(
         return "%.1f".format(Locale.US, seconds)
     }
 }
+
+private fun PlaybackState.withNote(note: StatusNote): PlaybackState = copy(
+    note = note.text,
+    noteProgress = note.progress,
+    notePlayingLine = note.playingLine,
+    noteWarn = note.warn,
+)
 
 internal fun invalidateSpokenAudio(playback: PlaybackActions, synthesis: SynthesisActions) {
     val hadClips = synthesis.current().clips.isNotEmpty()

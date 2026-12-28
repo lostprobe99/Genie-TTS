@@ -11,6 +11,7 @@ import com.genie.tts.core.NoticeKind
 import com.genie.tts.core.LogModule
 import com.genie.tts.core.TtsLog
 import com.genie.tts.core.appBuildBanner
+import com.genie.tts.core.UiStrings
 import com.genie.tts.core.noteInstalledBuild
 import com.genie.tts.service.PortCommit
 import com.genie.tts.service.ServiceStart
@@ -127,6 +128,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UiStrings.install(this)
         Engines.activityOpen = true
         session.service.restorePort()
         TtsLog.attach(filesDir)
@@ -591,6 +593,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             synth.elapsedMs
         }
+        val playNote = play.note.isNotEmpty()
         return SpeakSnapshot(
             clips = synth.clips,
             synthesizing = synth.synthesizing,
@@ -598,7 +601,10 @@ class MainActivity : AppCompatActivity() {
             playing = play.playing,
             busy = busy,
             active = if (sentencePlaying) play.active else synth.active,
-            workNote = play.note.ifEmpty { synth.note },
+            workNote = if (playNote) play.note else synth.note,
+            noteProgress = if (playNote) play.noteProgress else synth.noteProgress,
+            notePlayingLine = if (playNote) play.notePlayingLine else synth.notePlayingLine,
+            noteWarn = if (playNote) play.noteWarn else synth.noteWarn,
             elapsedMs = elapsed,
             canSpeak = !busy && !synth.synthesizing && currentCharacter() != null &&
                 speakController.sentence.text.toString().isNotBlank(),

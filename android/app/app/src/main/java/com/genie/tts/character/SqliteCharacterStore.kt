@@ -1,5 +1,7 @@
 package com.genie.tts.character
 
+import com.genie.tts.R
+import com.genie.tts.core.shown
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
 
@@ -77,7 +79,7 @@ internal class SqliteCharacterStore(private val disk: CharacterDisk) : Character
 
     override fun rename(id: String, name: String) {
         synchronized(gate) {
-            val opened = database ?: error("角色表还没有打开")
+            val opened = database ?: shown(R.string.character_table_closed, "角色表还没有打开")
             opened.execSQL("UPDATE characters SET name = ? WHERE id = ?", arrayOf(name, id))
             rows = rows.map { if (it.id == id) it.copy(name = name) else it }
         }

@@ -1,5 +1,7 @@
 package com.genie.tts.core
 
+import com.genie.tts.R
+import com.genie.tts.speech.ClipIssue
 import com.genie.tts.speech.RefMismatch
 import com.genie.tts.speech.SynthesisCancelled
 
@@ -15,12 +17,13 @@ internal fun Throwable.asFailure(): AppFailure = when (this) {
 internal fun uiText(error: Throwable): String {
     val failure = error.asFailure()
     val spoken = when (failure) {
-        is AppFailure.PackIncomplete -> "角色模型包不完整，请重新导入"
-        is AppFailure.ReferenceMismatch -> "参考音素与角色模型包原文不一致，请重新导入该角色"
-        is AppFailure.CharacterNotFound -> "未找到该角色"
-        is AppFailure.Cancelled, is AppFailure.ClientDisconnected -> "已停止"
-        is AppFailure.Busy -> "正在合成"
-        is AppFailure.TimedOut, is AppFailure.ModelLoadFailed -> "合成没有完成"
+        is AppFailure.PackIncomplete -> UiStrings.get(R.string.pack_incomplete)
+        is AppFailure.ReferenceMismatch -> UiStrings.get(R.string.ref_mismatch)
+        is AppFailure.CharacterNotFound -> UiStrings.get(R.string.character_missing)
+        is AppFailure.Cancelled, is AppFailure.ClientDisconnected -> UiStrings.get(R.string.synth_stopped)
+        is AppFailure.Busy -> UiStrings.get(R.string.synthesizing_now)
+        is AppFailure.TimedOut, is AppFailure.ModelLoadFailed -> UiStrings.get(R.string.synth_incomplete)
+        is AppFailure.Shown -> UiStrings.get(failure.copy, *failure.args.toTypedArray())
     }
     if (failure is AppFailure.ModelLoadFailed && error !is AppFailure) {
         val detail = failure.detail
@@ -31,9 +34,19 @@ internal fun uiText(error: Throwable): String {
 
 /** 某一句失败时给分句列表看的字。整次合成的提示用 [uiText]。 */
 internal fun sentenceUiText(error: Throwable): String = when (error.asFailure()) {
-    is AppFailure.PackIncomplete -> "角色模型包不完整，请重新导入"
-    is AppFailure.ReferenceMismatch -> "参考音素与角色模型包原文不一致，请重新导入该角色"
-    else -> "该句合成失败"
+    is AppFailure.PackIncomplete -> UiStrings.get(R.string.pack_incomplete)
+    is AppFailure.ReferenceMismatch -> UiStrings.get(R.string.ref_mismatch)
+    else -> UiStrings.get(R.string.sentence_unread)
+}
+
+internal fun clipIssueText(issue: ClipIssue): String = when (issue) {
+    ClipIssue.Unread -> UiStrings.get(R.string.sentence_unread)
+    is ClipIssue.Failed -> sentenceUiText(issue.error)
+}
+
+internal fun clipIssueLog(issue: ClipIssue): String = when (issue) {
+    ClipIssue.Unread -> "该句合成失败"
+    is ClipIssue.Failed -> failureLog(issue.error)
 }
 
 internal data class HttpFailure(val status: Int, val message: String)
@@ -56,4 +69,5 @@ internal fun failureLog(error: Throwable): String = when (val failure = error.as
     is AppFailure.ClientDisconnected -> "客户端断开"
     is AppFailure.Busy -> "正在合成"
     is AppFailure.TimedOut -> "合成超时"
+    is AppFailure.Shown -> failure.message?.trim().orEmpty().ifBlank { "失败" }
 }

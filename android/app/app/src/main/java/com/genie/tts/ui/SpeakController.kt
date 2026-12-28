@@ -3,6 +3,7 @@ package com.genie.tts.ui
 import com.genie.tts.databinding.ActivityMainBinding
 import com.genie.tts.R
 import com.genie.tts.databinding.ItemSentenceBinding
+import com.genie.tts.core.clipIssueText
 import com.genie.tts.speech.Clip
 import com.genie.tts.speech.secondsOf
 import android.content.res.ColorStateList
@@ -30,6 +31,9 @@ internal data class SpeakSnapshot(
     val busy: Boolean,
     val active: Int,
     val workNote: String,
+    val noteProgress: Boolean,
+    val notePlayingLine: Boolean,
+    val noteWarn: Boolean,
     val elapsedMs: Long,
     val canSpeak: Boolean,
 )
@@ -65,6 +69,9 @@ internal class SpeakController(
         busy = false,
         active = -1,
         workNote = "",
+        noteProgress = false,
+        notePlayingLine = false,
+        noteWarn = false,
         elapsedMs = 0L,
         canSpeak = false,
     )
@@ -88,6 +95,9 @@ internal class SpeakController(
         if (listChanged) renderSentences(state, onPlay) else paint(state)
         val controlsChanged = listChanged ||
             state.workNote != drawn.workNote ||
+            state.noteProgress != drawn.noteProgress ||
+            state.notePlayingLine != drawn.notePlayingLine ||
+            state.noteWarn != drawn.noteWarn ||
             state.canSpeak != drawn.canSpeak ||
             state.elapsedMs != drawn.elapsedMs
         if (controlsChanged) updateControls(state)
@@ -119,14 +129,15 @@ internal class SpeakController(
         return state.clips.mapIndexed { index, clip ->
             val hot = index == state.active && (state.playing || state.synthesizing)
             val samples = clip?.samples
+            val issue = clip?.error
             val detail = when {
                 samples != null -> "${formatSec(secondsOf(samples, clip.sampleRate))}s"
-                !clip?.error.isNullOrBlank() -> clip?.error.orEmpty()
-                state.synthesizing && index == state.active -> activity.getString(R.string.sentence_working)
+                issue != null -> clipIssueText(issue)
+                state.synthesizing && index == state.active -> activity.getString(R.string.synth_short)
                 else -> ""
             }
             val tone = when {
-                !clip?.error.isNullOrBlank() -> R.color.amber
+                issue != null -> R.color.amber
                 hot -> R.color.primary
                 else -> R.color.text_sub
             }
@@ -184,9 +195,7 @@ internal class SpeakController(
     }
 
     fun paint(state: SpeakSnapshot) {
-        val warn = state.workNote.contains("接近静音") ||
-            state.workNote.contains("占用") ||
-            state.workNote.contains("没有可播放")
+        val warn = state.noteWarn
         workStatus.text = when {
             state.synthesizing && state.loadingModel -> activity.getString(R.string.loading_short)
             state.synthesizing -> activity.getString(R.string.synth_short)
@@ -196,13 +205,13 @@ internal class SpeakController(
             else -> activity.getString(R.string.status_idle)
         }
         val metrics = metricsLine(state)
-        val playingLine = state.workNote.startsWith("正在播放")
+        val playingLine = state.notePlayingLine
         workMetrics.text = when {
             playingLine -> state.workNote
             metrics.isNotBlank() -> metrics
-            else -> if (isProgressNote(state.workNote)) "" else state.workNote
+            else -> if (isProgressNote(state)) "" else state.workNote
         }
-        val extra = state.workNote.isNotBlank() && !isProgressNote(state.workNote) && workMetrics.text != state.workNote
+        val extra = state.workNote.isNotBlank() && !isProgressNote(state) && workMetrics.text != state.workNote
         workNoteLine.text = state.workNote
         workNoteLine.visibility = if (extra) View.VISIBLE else View.GONE
         workDot.backgroundTintList = ColorStateList.valueOf(
@@ -223,7 +232,7 @@ internal class SpeakController(
     private fun metricsLine(state: SpeakSnapshot): String {
         if (state.clips.isEmpty()) return activity.getString(R.string.metrics_empty)
         val total = state.clips.size
-        val finished = state.clips.count { it?.samples != null || !it?.error.isNullOrBlank() }
+        val finished = state.clips.count { it?.samples != null || it?.error != null }
         val shown = if (state.synthesizing) (state.active + 1).coerceIn(0, total) else finished
         val parts = mutableListOf(activity.getString(R.string.metrics_pieces, shown, total))
         if (state.elapsedMs > 0) parts += activity.getString(R.string.metrics_elapsed, formatElapsed(state.elapsedMs))
@@ -241,15 +250,8 @@ internal class SpeakController(
         return parts.joinToString("  ")
     }
 
-    private fun isProgressNote(note: String): Boolean {
-        return note.isBlank() ||
-            note.startsWith("正在加载") ||
-            note.startsWith("正在合成") ||
-            note.startsWith("正在开始") ||
-            note.startsWith("正在播放") ||
-            note.startsWith("合成完成") ||
-            note == "播放结束" ||
-            note == "已停止"
+    private fun isProgressNote(state: SpeakSnapshot): Boolean {
+        return state.workNote.isBlank() || state.noteProgress
     }
 
     private fun labeled(label: String, value: String, gap: String): CharSequence {

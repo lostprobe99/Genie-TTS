@@ -54,7 +54,7 @@ class CharacterPackSchemaTest {
     fun tensorBytesFollowDtypeAndShape() {
         assertEquals(2L * 1024 * 4, CharacterPackSchema.tensorBytes("float32", longArrayOf(2, 1024)))
         assertEquals(16L, CharacterPackSchema.tensorBytes("int64", longArrayOf(1, 2)))
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(com.genie.tts.core.AppFailure.Shown::class.java) {
             CharacterPackSchema.tensorBytes("float16", longArrayOf(1))
         }
     }

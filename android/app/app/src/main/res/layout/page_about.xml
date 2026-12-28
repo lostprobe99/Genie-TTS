@@ -285,7 +285,7 @@
                         android:layout_width="@dimen/dp_16"
                         android:layout_height="@dimen/dp_16"
                         android:layout_gravity="center"
-                        android:contentDescription="@string/about_role"
+                        android:contentDescription="@string/edit_role_current"
                         android:src="@drawable/ic_nav_people" />
                 </FrameLayout>
 
@@ -299,7 +299,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/about_role"
+                        android:text="@string/edit_role_current"
                         android:textColor="@color/slate"
                         android:textSize="11sp" />
 
@@ -738,7 +738,7 @@
                         android:layout_width="@dimen/dp_18"
                         android:layout_height="@dimen/dp_18"
                         android:layout_gravity="center"
-                        android:contentDescription="@string/about_prosody_title"
+                        android:contentDescription="@string/prosody"
                         android:src="@drawable/ic_prosody_bars" />
                 </FrameLayout>
 
@@ -759,7 +759,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/about_prosody_title"
+                            android:text="@string/prosody"
                             android:textColor="@color/text_main"
                             android:textSize="13sp"
                             android:textStyle="bold" />

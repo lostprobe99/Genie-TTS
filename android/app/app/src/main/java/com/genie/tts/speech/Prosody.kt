@@ -4,6 +4,8 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import com.genie.tts.R
+import com.genie.tts.core.shown
 import com.genie.tts.speech.g2p.BertAlign
 import com.genie.tts.speech.g2p.BertTokenizer
 import com.genie.tts.speech.g2p.PhoneResult
@@ -53,16 +55,16 @@ class Prosody(
                 val (rows, cols) = when (info.shape.size) {
                     2 -> info.shape[0].toInt() to info.shape[1].toInt()
                     3 -> {
-                        if (info.shape[0] != 1L) error("韵律输出的 batch 不是 1")
+                        if (info.shape[0] != 1L) shown(R.string.prosody_bad_batch, "韵律输出的 batch 不是 1")
                         info.shape[1].toInt() to info.shape[2].toInt()
                     }
-                    else -> error("韵律输出维度不对")
+                    else -> shown(R.string.prosody_bad_rank, "韵律输出维度不对")
                 }
-                if (cols != BertAlign.DIM) error("韵律维度是 $cols")
+                if (cols != BertAlign.DIM) shown(R.string.prosody_bad_dim, "韵律维度是 $cols", cols)
                 val buffer = tensor.floatBuffer
                 buffer.rewind()
                 val data = FloatArray(rows * cols)
-                if (buffer.remaining() < data.size) error("韵律输出长度对不上")
+                if (buffer.remaining() < data.size) shown(R.string.prosody_bad_length, "韵律输出长度对不上")
                 buffer.get(data)
                 return data to rows
             } finally {

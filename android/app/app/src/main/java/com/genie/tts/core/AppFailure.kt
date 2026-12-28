@@ -2,7 +2,7 @@ package com.genie.tts.core
 
 /**
  * 合成、导入和朗读接口会碰到的失败。
- * 现在只定义种类，调用点仍抛原来的异常；界面、HTTP 和日志的对应文案以后再接。
+ * 界面句子由 [uiText] 按种类取出；[Shown] 的 message 只留给日志。
  */
 internal sealed class AppFailure(
     message: String? = null,
@@ -30,4 +30,12 @@ internal sealed class AppFailure(
     class ReferenceMismatch : AppFailure()
 
     class ModelLoadFailed(val detail: String, cause: Throwable? = null) : AppFailure(cause = cause)
+
+    /** 已经能确定给用户看哪一句。copy 是界面资源，log 是日志正文。 */
+    class Shown(
+        val copy: Int,
+        val args: List<Any> = emptyList(),
+        log: String,
+        cause: Throwable? = null,
+    ) : AppFailure(log, cause)
 }

@@ -301,7 +301,7 @@
                     android:layout_marginStart="@dimen/dp_2"
                     android:layout_weight="1"
                     android:fontFamily="serif"
-                    android:text="@string/service_menu"
+                    android:text="@string/service"
                     android:textColor="@android:color/white"
                     android:textSize="18sp" />
 
@@ -794,7 +794,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="@dimen/dp_16"
                         android:layout_weight="1"
-                        android:text="@string/service_menu"
+                        android:text="@string/service"
                         android:textColor="@color/text_main"
                         android:textSize="15sp" />
 

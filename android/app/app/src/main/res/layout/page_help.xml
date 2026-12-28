@@ -129,7 +129,7 @@
                     android:gravity="center"
                     android:paddingStart="@dimen/dp_14"
                     android:paddingEnd="@dimen/dp_14"
-                    android:text="@string/help_chip_service"
+                    android:text="@string/service"
                     android:textColor="@color/slate_text"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -355,7 +355,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/help_prosody_pack"
+                    android:text="@string/prosody"
                     android:textColor="@color/text_main"
                     android:textSize="13sp"
                     android:textStyle="bold" />

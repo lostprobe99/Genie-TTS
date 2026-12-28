@@ -4,7 +4,9 @@ import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.TensorInfo
+import com.genie.tts.R
 import com.genie.tts.character.CharacterPackSchema
+import com.genie.tts.core.shown
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -28,11 +30,17 @@ data class OwnedTensor(
             val type = when (dtype) {
                 "float32" -> OnnxJavaType.FLOAT
                 "int64" -> OnnxJavaType.INT64
-                else -> error("不支持的 dtype: $dtype")
+                else -> shown(R.string.tensor_bad_dtype, "不支持的 dtype: $dtype", dtype)
             }
             val bytes = readDirect(file)
             if (bytes.capacity().toLong() != expected) {
-                error("${file.name} 大小是 ${bytes.capacity()} 字节，按 shape 应为 $expected")
+                shown(
+                    R.string.tensor_bad_size,
+                    "${file.name} 大小是 ${bytes.capacity()} 字节，按 shape 应为 $expected",
+                    file.name,
+                    bytes.capacity(),
+                    expected,
+                )
             }
             return OwnedTensor(shape, type, bytes)
         }

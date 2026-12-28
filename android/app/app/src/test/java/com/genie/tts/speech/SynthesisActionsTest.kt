@@ -138,7 +138,7 @@ class SynthesisActionsTest {
         val actions = actions(
             lane = lane,
             playback = playback,
-            preview = { _, _, _, _ -> Clip("参考", null, 32000, "该句合成失败") },
+            preview = { _, _, _, _ -> Clip("参考", null, 32000, ClipIssue.Unread) },
         )
         actions.preview(character(), "1.0（1）")
         assertFalse(lane.isBusy())

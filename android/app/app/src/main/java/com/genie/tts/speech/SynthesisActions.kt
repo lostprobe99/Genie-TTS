@@ -1,5 +1,6 @@
 package com.genie.tts.speech
 
+import com.genie.tts.R
 import com.genie.tts.character.CharacterInfo
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.LogModule
@@ -7,6 +8,9 @@ import com.genie.tts.core.LogSink
 import com.genie.tts.core.StateStore
 import com.genie.tts.core.StepMark
 import com.genie.tts.core.TaskLane
+import com.genie.tts.core.UiStrings
+import com.genie.tts.core.clipIssueLog
+import com.genie.tts.core.clipIssueText
 import com.genie.tts.core.invoke
 import com.genie.tts.core.moduleLog
 import com.genie.tts.core.uiText
@@ -23,6 +27,9 @@ internal data class SynthesisState(
     val loadingModel: Boolean = false,
     val active: Int = -1,
     val note: String = "",
+    val noteProgress: Boolean = false,
+    val notePlayingLine: Boolean = false,
+    val noteWarn: Boolean = false,
     val startedAt: Long = 0L,
     val elapsedMs: Long = 0L,
     val run: Long = 0L,
@@ -30,15 +37,32 @@ internal data class SynthesisState(
     val alertId: Long = 0,
 )
 
-internal fun synthesisSummary(clips: List<Clip?>): String {
+internal data class StatusNote(
+    val text: String,
+    val progress: Boolean = false,
+    val playingLine: Boolean = false,
+    val warn: Boolean = false,
+)
+
+internal fun synthesisSummary(clips: List<Clip?>): StatusNote {
     val playable = clips.count { it?.samples != null }
     val quiet = clips.count { clip -> clip?.samples?.let(::isQuiet) == true }
     return when {
-        playable == 0 -> "没有可播放的句子"
-        quiet == playable -> "合成完成，但音频接近静音"
-        else -> "合成完成，共 $playable 句可播放"
+        playable == 0 -> StatusNote(UiStrings.get(R.string.synth_none_playable), warn = true)
+        quiet == playable -> StatusNote(UiStrings.get(R.string.synth_quiet), progress = true, warn = true)
+        else -> StatusNote(UiStrings.get(R.string.synth_done_count, playable), progress = true)
     }
 }
+
+private fun loadingNote(count: Int) = StatusNote(
+    UiStrings.get(R.string.loading_model_count, count),
+    progress = true,
+)
+
+private fun synthesizingNote(index: Int, count: Int) = StatusNote(
+    UiStrings.get(R.string.synthesizing_piece, index + 1, count),
+    progress = true,
+)
 
 /**
  * 主屏合成和试听的发起。播放交给 [PlaybackActions]。
@@ -103,13 +127,17 @@ internal class SynthesisActions(
         cancel.set(handle)
         playback.quietStop()
         playback.hideBanner()
+        val loading = loadingNote(pieces.size)
         store.update {
             SynthesisState(
                 clips = pieces.map { Clip(it, null, 32000, null) },
                 synthesizing = true,
                 loadingModel = true,
                 active = 0,
-                note = "正在加载模型（共 ${pieces.size} 句）",
+                note = loading.text,
+                noteProgress = loading.progress,
+                notePlayingLine = loading.playingLine,
+                noteWarn = loading.warn,
                 startedAt = clock(),
                 run = run,
                 alertId = it.alertId,
@@ -129,15 +157,17 @@ internal class SynthesisActions(
                             if (runs.get() != run) return@synthesizePieces
                             store.update { state ->
                                 if (state.run != run) state
-                                else state.copy(
-                                    loadingModel = loading,
-                                    active = if (!loading && index in state.clips.indices) index else state.active,
-                                    note = if (loading) {
-                                        "正在加载模型（共 ${pieces.size} 句）"
-                                    } else {
-                                        "正在合成第 ${index + 1} 句（共 ${pieces.size} 句）"
-                                    },
-                                )
+                                else {
+                                    val note = if (loading) loadingNote(pieces.size) else synthesizingNote(index, pieces.size)
+                                    state.copy(
+                                        loadingModel = loading,
+                                        active = if (!loading && index in state.clips.indices) index else state.active,
+                                        note = note.text,
+                                        noteProgress = note.progress,
+                                        notePlayingLine = note.playingLine,
+                                        noteWarn = note.warn,
+                                    )
+                                }
                             }
                         },
                         { index, clip ->
@@ -157,15 +187,21 @@ internal class SynthesisActions(
                     logHome(character.id, made)
                     store.update { state ->
                         if (state.run != run) state
-                        else state.copy(
-                            clips = made,
-                            synthesizing = false,
-                            loadingModel = false,
-                            active = -1,
-                            startedAt = 0,
-                            elapsedMs = if (state.startedAt > 0L) clock() - state.startedAt else state.elapsedMs,
-                            note = synthesisSummary(made),
-                        )
+                        else {
+                            val summary = synthesisSummary(made)
+                            state.copy(
+                                clips = made,
+                                synthesizing = false,
+                                loadingModel = false,
+                                active = -1,
+                                startedAt = 0,
+                                elapsedMs = if (state.startedAt > 0L) clock() - state.startedAt else state.elapsedMs,
+                                note = summary.text,
+                                noteProgress = summary.progress,
+                                notePlayingLine = summary.playingLine,
+                                noteWarn = summary.warn,
+                            )
+                        }
                     }
                 } catch (error: Exception) {
                     if (error !is SynthesisCancelled && runs.get() == run) {
@@ -205,7 +241,9 @@ internal class SynthesisActions(
                         threads(),
                         { loading, _ ->
                             if (runs.get() != run) return@previewPiece
-                            playback.previewStatus(if (loading) "正在加载模型" else "正在生成试听音频")
+                            playback.previewStatus(
+                                UiStrings.get(if (loading) R.string.loading_model else R.string.preview_generating),
+                            )
                         },
                         { handle.isCancelled() },
                     )
@@ -223,9 +261,9 @@ internal class SynthesisActions(
                 val samples = clip.samples
                 if (samples == null) {
                     if (runs.get() != run) return@runAsync
-                    val detail = clip.error ?: "该句合成失败"
-                    log(LogLevel.WARN, "试听没有声音 ${character.id} $detail")
-                    playback.failPreview(detail)
+                    val issue = clip.error ?: ClipIssue.Unread
+                    log(LogLevel.WARN, "试听没有声音 ${character.id} ${clipIssueLog(issue)}")
+                    playback.failPreview(clipIssueText(issue))
                     return@runAsync
                 }
                 if (runs.get() != run) return@runAsync

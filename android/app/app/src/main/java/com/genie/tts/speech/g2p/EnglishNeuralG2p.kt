@@ -1,5 +1,7 @@
 package com.genie.tts.speech.g2p
 
+import com.genie.tts.R
+import com.genie.tts.core.shown
 import java.nio.BufferUnderflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -107,14 +109,18 @@ class EnglishNeuralG2p(files: G2pFiles) {
                 weights[name] = matrix
             }
         } catch (error: BufferUnderflowException) {
-            throw IllegalStateException("eng_g2p_f32.bin 长度不够，读不完 checkpoint 权重", error)
+            shown(R.string.g2p_weights_short, "eng_g2p_f32.bin 长度不够，读不完 checkpoint 权重", error)
         }
         if (flat.hasRemaining()) {
-            error("eng_g2p_f32.bin 还有 ${flat.remaining()} 字节没有读完")
+            shown(R.string.g2p_weights_left, "eng_g2p_f32.bin 还有 ${flat.remaining()} 字节没有读完", flat.remaining())
         }
         val missing = REQUIRED_WEIGHTS.filter { it !in weights }
         if (missing.isNotEmpty()) {
-            error("checkpoint 权重缺少 ${missing.joinToString("、")}")
+            shown(
+                R.string.g2p_weights_missing,
+                "checkpoint 权重缺少 ${missing.joinToString("、")}",
+                missing.joinToString("、"),
+            )
         }
         return weights
     }

@@ -6,6 +6,7 @@ import com.genie.tts.core.Notices
 import com.genie.tts.core.takeAlert
 import com.genie.tts.core.RunMarker
 import com.genie.tts.core.TaskLane
+import com.genie.tts.core.UiStrings
 import com.genie.tts.service.ServiceActions
 import com.genie.tts.service.ServiceStates
 import com.genie.tts.service.TtsService
@@ -86,6 +87,7 @@ internal class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     init {
+        UiStrings.install(app)
         Engines.get(app.filesDir) { app.assets.open(it) }
         synthesis.listen { state ->
             val (seen, text) = takeAlert(seenSynthesisAlert, state.alert, state.alertId)

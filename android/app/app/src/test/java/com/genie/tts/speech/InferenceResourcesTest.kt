@@ -20,12 +20,12 @@ class InferenceResourcesTest {
         val tensor = OwnedTensor.fromFile(file, "int64", longArrayOf(1, 2))
         assertEquals(16, tensor.bytes.capacity())
 
-        val dtype = assertThrows(IllegalStateException::class.java) {
+        val dtype = assertThrows(com.genie.tts.core.AppFailure.Shown::class.java) {
             OwnedTensor.fromFile(file, "float16", longArrayOf(1))
         }
         assertTrue(dtype.message.orEmpty().contains("不支持的 dtype"))
 
-        val size = assertThrows(IllegalStateException::class.java) {
+        val size = assertThrows(com.genie.tts.core.AppFailure.Shown::class.java) {
             OwnedTensor.fromFile(file, "float32", longArrayOf(1))
         }
         assertTrue(size.message.orEmpty().contains("应为 4"))

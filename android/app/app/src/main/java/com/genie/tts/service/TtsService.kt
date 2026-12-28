@@ -1,7 +1,9 @@
 package com.genie.tts.service
 
+import com.genie.tts.R
 import com.genie.tts.character.CharacterRepository
 import com.genie.tts.core.HEARTBEAT_INTERVAL_MS
+import com.genie.tts.core.UiStrings
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.LogModule
 import com.genie.tts.core.MachineProbe
@@ -33,6 +35,11 @@ class TtsService : Service() {
     private var listeningPort = 0
     private var heartbeat: Thread? = null
     @Volatile private var heartbeatRunning = false
+
+    override fun onCreate() {
+        super.onCreate()
+        UiStrings.install(this)
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -146,11 +153,11 @@ class TtsService : Service() {
                 if (stale(ticket)) return@thread
                 val occupied = error is java.net.BindException
                 val uiMessage = if (occupied) {
-                    "端口 $port 已被占用"
+                    UiStrings.get(R.string.port_occupied, port)
                 } else {
-                    "朗读接口启动失败"
+                    UiStrings.get(R.string.service_start_failed)
                 }
-                val logMessage = if (occupied) uiMessage else "接口没有打开"
+                val logMessage = if (occupied) "端口 $port 已被占用" else "接口没有打开"
                 ServiceStates.store.update {
                     it.copy(
                         running = false,

@@ -3,10 +3,11 @@ package com.genie.tts.speech
 import com.genie.tts.character.CharacterInfo
 import com.genie.tts.character.CharacterPackSchema
 import com.genie.tts.character.ReferenceLine
+import com.genie.tts.R
 import com.genie.tts.core.LogLevel
-import com.genie.tts.core.sentenceUiText
 import com.genie.tts.core.LogModule
 import com.genie.tts.core.TtsLog
+import com.genie.tts.core.shown
 import com.genie.tts.service.secondsText
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
@@ -33,10 +34,15 @@ internal data class Clip(
     val text: String,
     val samples: FloatArray?,
     val sampleRate: Int,
-    val error: String?,
+    val error: ClipIssue?,
 )
 
-internal class RefMismatch : Exception("参考音素与角色模型包原文不一致，请重新导入该角色")
+internal sealed class ClipIssue {
+    data object Unread : ClipIssue()
+    data class Failed(val error: Throwable) : ClipIssue()
+}
+
+internal class RefMismatch : Exception()
 
 internal class Speech(
     private val filesDir: File,
@@ -103,7 +109,7 @@ internal class Speech(
     ): Clip {
         val phones = mixed().speak(piece)
         if (phones.ids.isEmpty()) {
-            return Clip(piece, null, characterSampleRate(character), "该句合成失败")
+            return Clip(piece, null, characterSampleRate(character), ClipIssue.Unread)
         }
         val length = phones.ids.size
         val textSeq = OwnedTensor.fromLongs(
@@ -123,7 +129,7 @@ internal class Speech(
         if (report.samples.isEmpty()) {
             val spoken = piece.replace("\n", " ").trim()
             TtsLog.add(LogLevel.WARN, LogModule.SPEECH, "解码立即结束，已跳过 第 ${index + 1} 句 $spoken")
-            return Clip(piece, null, report.sampleRate, "该句合成失败")
+            return Clip(piece, null, report.sampleRate, ClipIssue.Unread)
         }
         return Clip(piece, report.samples, report.sampleRate, null)
     }
@@ -219,7 +225,7 @@ internal class Speech(
         try {
             openAsset("g2p/$name")
         } catch (error: Exception) {
-            throw IllegalStateException("无法读取朗读资源 g2p/$name", error)
+            shown(R.string.g2p_unreadable, "无法读取朗读资源 g2p/$name", error, name)
         }
     }
 
@@ -277,7 +283,7 @@ internal class Speech(
         TtsLog.add(level, LogModule.SPEECH, message)
     }
 
-    private fun sentenceError(error: Exception): String = sentenceUiText(error)
+    private fun sentenceError(error: Exception): ClipIssue = ClipIssue.Failed(error)
 }
 
 /** 引擎缓存键是「角色 id|线程数」。没有加载时返回 null。 */
@@ -294,7 +300,7 @@ internal fun playSamples(
     onStarted: (focusGranted: Boolean) -> Unit = {},
     onProgress: (played: Int, total: Int) -> Unit = { _, _ -> },
 ) {
-    if (samples.isEmpty()) error("该句没有有效音频")
+    if (samples.isEmpty()) shown(R.string.play_no_audio, "该句没有有效音频")
     val audioManager = context.getSystemService(AudioManager::class.java)
     val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -330,14 +336,14 @@ internal fun playSamples(
     }
     try {
         track.play()
-        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) error("播放未能启动")
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) shown(R.string.play_failed_start, "播放未能启动")
         onStarted(granted)
         report(0, force = true)
         var offset = 0
         while (offset < samples.size && !stop()) {
             val count = min(4096, samples.size - offset)
             val wrote = track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
-            if (wrote <= 0) error("播放未能启动")
+            if (wrote <= 0) shown(R.string.play_failed_start, "播放未能启动")
             offset += wrote
             report(track.playbackHeadPosition)
         }

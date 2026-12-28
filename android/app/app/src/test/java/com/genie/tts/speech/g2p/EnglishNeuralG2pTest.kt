@@ -18,7 +18,7 @@ class EnglishNeuralG2pTest {
         try {
             EnglishNeuralG2p(filesWithBin { it + byteArrayOf(0, 0, 0, 0) })
             fail("多出来的权重字节应当失败")
-        } catch (error: IllegalStateException) {
+        } catch (error: com.genie.tts.core.AppFailure.Shown) {
             assertTrue(error.message!!.contains("没有读完"))
         }
     }
@@ -28,7 +28,7 @@ class EnglishNeuralG2pTest {
         try {
             EnglishNeuralG2p(filesWithBin { it.copyOf(it.size - 4) })
             fail("短了的权重文件应当失败")
-        } catch (error: IllegalStateException) {
+        } catch (error: com.genie.tts.core.AppFailure.Shown) {
             assertTrue(error.message!!.contains("长度不够"))
         }
     }

@@ -122,7 +122,10 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                                 text(R.string.help_screen_battery) to text(R.string.help_screen_battery_body),
                                 text(R.string.help_screen_launch) to text(R.string.help_screen_launch_body),
                                 text(R.string.help_screen_lock) to text(R.string.help_screen_lock_body),
-                                text(R.string.help_screen_notice) to text(R.string.help_screen_notice_body),
+                                text(R.string.help_screen_notice) to text(
+                                    R.string.help_screen_notice_body,
+                                    text(R.string.notice_title),
+                                ),
                             ),
                         ),
                         HelpPiece.Warn(text(R.string.help_screen_warn)),
@@ -131,7 +134,16 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                 HelpQuestion(
                     title = text(R.string.help_q_notice),
                     startOpen = false,
-                    pieces = listOf(HelpPiece.Text(text(R.string.help_notice_body))),
+                    pieces = listOf(
+                        HelpPiece.Text(
+                            text(
+                                R.string.help_notice_body,
+                                text(R.string.notice_title),
+                                text(R.string.stop),
+                                text(R.string.service_notice),
+                            ),
+                        ),
+                    ),
                 ),
             ),
         ),
@@ -185,7 +197,14 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                     title = text(R.string.help_q_port, TtsPorts.DEFAULT),
                     startOpen = false,
                     pieces = listOf(
-                        HelpPiece.Text(text(R.string.help_port_body, TtsPorts.DEFAULT, endpoint)),
+                        HelpPiece.Text(
+                            text(
+                                R.string.help_port_body,
+                                TtsPorts.DEFAULT,
+                                text(R.string.service_port_note),
+                                endpoint,
+                            ),
+                        ),
                     ),
                 ),
             ),

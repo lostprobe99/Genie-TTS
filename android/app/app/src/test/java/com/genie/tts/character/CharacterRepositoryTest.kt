@@ -178,7 +178,7 @@ class CharacterRepositoryTest {
         repo.rename(info, "  小菲 ")
         assertEquals("小菲", store.find("feibi")?.name)
 
-        assertThrows(IllegalStateException::class.java) { repo.rename(info, "   ") }
+        assertThrows(AppFailure.Shown::class.java) { repo.rename(info, "   ") }
         assertEquals("小菲", store.find("feibi")?.name)
     }
 

@@ -1,5 +1,7 @@
 package com.genie.tts.character
 
+import com.genie.tts.R
+import com.genie.tts.core.shown
 import java.io.File
 
 /** 角色包的文件布局和规则。读包、校验、加载都从这里取名字和规则,不各写一份。 */
@@ -44,7 +46,7 @@ internal object CharacterPackSchema {
         val width = when (dtype) {
             "float32" -> 4L
             "int64" -> 8L
-            else -> error("不支持的 dtype: $dtype")
+            else -> shown(R.string.tensor_bad_dtype, "不支持的 dtype: $dtype", dtype)
         }
         return shape.fold(1L) { acc, dim -> acc * dim } * width
     }
