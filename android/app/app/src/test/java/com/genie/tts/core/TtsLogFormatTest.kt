@@ -38,11 +38,16 @@ class TtsLogFormatTest {
         assertEquals("Web", padded.module)
         assertEquals("127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", padded.message)
         val peer = parseLogLine(
-            "2026-12-28 10:01:25.910 INFO  Web      对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。",
+            "2026-12-28 10:01:25.910 INFO  Web      对端=127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。",
             5,
         )
         assertEquals("Web", peer.module)
-        assertEquals("对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", peer.message)
+        assertEquals("对端=127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", peer.message)
+        val spacedPeer = parseLogLine(
+            "2026-12-28 10:01:25.910 INFO  Web      对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。",
+            7,
+        )
+        assertEquals("对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", spacedPeer.message)
         val change = parseLogLine("2026-12-28 10:03:00.000 INFO  性能监控 状态变化 | 屏幕=灭", 6)
         assertEquals("性能监控", change.module)
         assertEquals("状态变化 | 屏幕=灭", change.message)

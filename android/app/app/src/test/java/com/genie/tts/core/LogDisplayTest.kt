@@ -13,16 +13,21 @@ class LogDisplayTest {
             "10:01:25.910",
             LogLevel.INFO,
             "Web",
-            "对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。",
+            "对端=127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。",
         )
         val shown = presentLogLine(line)
         assertEquals("陆舟猜的确实没错。", shown.primary)
-        assertEquals("对端 127.0.0.1 请求 | sanyueqi, split=true, 10字", shown.detail)
-        val previous = presentLogLine(
+        assertEquals("对端=127.0.0.1 请求 | sanyueqi, split=true, 10字", shown.detail)
+        val spaced = presentLogLine(
+            line.copy(message = "对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。"),
+        )
+        assertEquals("陆舟猜的确实没错。", spaced.primary)
+        assertEquals("对端 127.0.0.1 请求 | sanyueqi, split=true, 10字", spaced.detail)
+        val bare = presentLogLine(
             line.copy(message = "127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。"),
         )
-        assertEquals("陆舟猜的确实没错。", previous.primary)
-        assertEquals("127.0.0.1 请求 | sanyueqi, split=true, 10字", previous.detail)
+        assertEquals("陆舟猜的确实没错。", bare.primary)
+        assertEquals("127.0.0.1 请求 | sanyueqi, split=true, 10字", bare.detail)
     }
 
     @Test
@@ -97,9 +102,9 @@ class LogDisplayTest {
     fun requestGroupsFollowWebAndHomeBoundaries() {
         val lines = listOf(
             LogLine("2026-12-28", "10:00:08.441", LogLevel.INFO, "服务", "接口已打开 端口 8001", seq = 1),
-            LogLine("2026-12-28", "10:01:25.910", LogLevel.INFO, "Web", "对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", seq = 2),
+            LogLine("2026-12-28", "10:01:25.910", LogLevel.INFO, "Web", "对端=127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", seq = 2),
             LogLine("2026-12-28", "10:01:27.982", LogLevel.WARN, "语音合成", "第 1 段 合成 5.2 秒，音频 4.0 秒，播放会空等 1.2 秒 原文", seq = 3),
-            LogLine("2026-12-28", "10:01:28.041", LogLevel.INFO, "Web", "对端 127.0.0.1 完成 1段 音频 1.6 秒 用时 2.1 秒", seq = 4),
+            LogLine("2026-12-28", "10:01:28.041", LogLevel.INFO, "Web", "对端=127.0.0.1 完成 1段 音频 1.6 秒 用时 2.1 秒", seq = 4),
             LogLine("2026-12-28", "10:11:35.117", LogLevel.INFO, "语音合成", "主屏开始 sanyueqi 4句 语速 0.90", seq = 5),
             LogLine("2026-12-28", "10:11:52.103", LogLevel.INFO, "语音合成", "主屏完成 sanyueqi 4/4句可播放", seq = 6),
         )
@@ -118,5 +123,13 @@ class LogDisplayTest {
         )
         assertEquals(1, old[0].group)
         assertEquals(1, old[1].group)
+        val spaced = assignLogGroups(
+            listOf(
+                LogLine("2026-12-28", "10:01:25.910", LogLevel.INFO, "Web", "对端 127.0.0.1 请求 | sanyueqi, split=true, 10字 | 陆舟猜的确实没错。", seq = 9),
+                LogLine("2026-12-28", "10:01:28.302", LogLevel.WARN, "Web", "对端 127.0.0.1 客户端断开 2段 音频 5.9 秒 用时 10.2 秒", seq = 10),
+            ),
+        )
+        assertEquals(1, spaced[0].group)
+        assertTrue(spaced[1].warn)
     }
 }

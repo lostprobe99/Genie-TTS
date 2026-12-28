@@ -245,7 +245,7 @@ class TtsProtocolTest {
             assertEquals(48, audio.size)
             assertEquals("feibi", seen.single().characterName)
             assertFalse(seen.single().splitSentence)
-            assertTrue(logs.any { it.contains("对端 ") && it.contains("请求 | feibi, split=false, 2字 | 你好") })
+            assertTrue(logs.any { it.contains("对端=") && it.contains("请求 | feibi, split=false, 2字 | 你好") })
             assertTrue(logs.any { it.contains("第 1 段") && it.contains("音频") && it.contains("你好") })
             assertTrue(logs.any { it.contains("完成") && it.contains("1段") })
             assertEquals(1, calls)
