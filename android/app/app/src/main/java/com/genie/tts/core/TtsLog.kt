@@ -298,7 +298,7 @@ private fun legacyLevel(message: String): LogLevel {
 private fun legacyModule(message: String): String {
     return when {
         message.startsWith("请求前") || message.startsWith("请求后") || message.startsWith("开机") ||
-            message.startsWith("心跳") || message.contains("机器读不到") -> "性能监控"
+            message.startsWith("心跳") || message.startsWith("状态变化") || message.contains("机器读不到") -> "性能监控"
         message.contains("decoder ") || message.startsWith("已加载") ||
             message.startsWith("声码器") || message.startsWith("模型就绪") -> "语音合成"
         else -> "服务"

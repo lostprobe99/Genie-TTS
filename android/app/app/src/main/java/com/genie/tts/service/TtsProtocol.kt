@@ -24,7 +24,7 @@ internal fun requestLogLine(
     split: Boolean,
     chars: Int,
     preview: String,
-): String = "$host 请求 | $character, split=$split, ${chars}字 | $preview"
+): String = "对端 $host 请求 | $character, split=$split, ${chars}字 | $preview"
 
 internal data class SegmentNote(val text: String, val level: LogLevel)
 

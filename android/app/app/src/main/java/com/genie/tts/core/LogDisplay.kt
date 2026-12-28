@@ -16,12 +16,19 @@ internal data class LogGroupMark(
 
 private val SENTENCE_TIMING = Regex("""^第 \d+ 句 解码 """)
 private val MONITOR_EVENT = Regex("""^(开机|请求前|请求后|心跳后)\s*\|""")
+private val STATE_CHANGE = Regex("""^状态变化\s*\|""")
 private val TEMP_FIELD = Regex("""(电池|机身|CPU|热状态)=\s*([^,;]+)""")
 
 internal fun presentLogLine(line: LogLine, expanded: Boolean = false): LogPresentation {
     val message = line.message
     if (line.module == "性能监控" && MONITOR_EVENT.containsMatchIn(message)) {
         return presentMonitor(message, expanded)
+    }
+    if (line.module == "性能监控" && STATE_CHANGE.containsMatchIn(message)) {
+        return LogPresentation(
+            primary = "状态变化",
+            detail = message.substringAfter(" | ", message).trim(),
+        )
     }
     if (line.module == "Web" && " | " in message && " 请求 | " in message) {
         val parts = message.split(" | ")

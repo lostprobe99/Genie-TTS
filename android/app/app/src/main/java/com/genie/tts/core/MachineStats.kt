@@ -34,10 +34,8 @@ internal fun parseProcessJiffies(selfStat: String): Long? {
 }
 
 internal fun cpuPercents(previous: CpuSample, current: CpuSample, cores: Int): Pair<Int, Int>? {
+    val machine = machineCpuPercent(previous.total to previous.idle, current.total to current.idle) ?: return null
     val total = current.total - previous.total
-    if (total <= 0L) return null
-    val idle = (current.idle - previous.idle).coerceAtLeast(0L)
-    val machine = ((total - idle) * 100.0 / total).roundToInt().coerceIn(0, 100)
     val proc = (current.process - previous.process).coerceAtLeast(0L)
     val process = if (cores > 0) {
         (proc * cores * 100.0 / total).roundToInt().coerceAtLeast(0)
@@ -45,6 +43,20 @@ internal fun cpuPercents(previous: CpuSample, current: CpuSample, cores: Int): P
         (proc * 100.0 / total).roundToInt().coerceAtLeast(0)
     }
     return machine to process
+}
+
+internal fun machineCpuPercent(previous: Pair<Long, Long>, current: Pair<Long, Long>): Int? {
+    val total = current.first - previous.first
+    if (total <= 0L) return null
+    val idle = (current.second - previous.second).coerceAtLeast(0L)
+    return ((total - idle) * 100.0 / total).roundToInt().coerceIn(0, 100)
+}
+
+/** 本进程 CPU。100% 表示占满一个核，不依赖 `/proc/stat`。 */
+internal fun processCpuPercent(previousCpuMs: Long, currentCpuMs: Long, elapsedMs: Long): Int? {
+    if (elapsedMs <= 0L) return null
+    val used = (currentCpuMs - previousCpuMs).coerceAtLeast(0L)
+    return (used * 100.0 / elapsedMs).roundToInt().coerceAtLeast(0)
 }
 
 internal fun parseZoneTemp(text: String): Float? {
@@ -155,15 +167,35 @@ internal fun machineLine(
     temps: MachineTemps,
     thermal: String?,
     state: MachineState = MachineState(),
+    includeState: Boolean = false,
 ): String {
     val cpu = "CPU: 整机=${cpuPercent(machineCpu)}, 本进程=${cpuPercent(processCpu)}"
     val memory = "内存: 本进程=${memoryMb(processMb)}, 可用=${memoryMb(availMb)}, 总量=${memoryMb(totalMb)}"
     val heat = "温度: 电池=${tempField(temps.battery, 6)}, 机身=${tempField(temps.skin, 6)}, " +
         "CPU=${tempField(temps.cpu, 7)}, 热状态=${thermalField(thermal)}"
-    val status = "状态: 进程=${stateField(state.process)}, 电池优化=${stateField(state.batteryOpt)}, " +
-        "省电=${stateField(state.powerSave)}, Doze=${stateField(state.doze)}, " +
-        "屏幕=${stateField(state.screen)}, 唤醒锁=${wakeField(state.wakeHeld)}"
-    return "${padDisplayEnd(label, MONITOR_EVENT_WIDTH)} | $cpu; $memory; $heat; $status"
+    val body = "$cpu; $memory; $heat"
+    val status = if (!includeState) {
+        ""
+    } else {
+        "; 状态: 进程=${stateField(state.process)}, 电池优化=${stateField(state.batteryOpt)}, " +
+            "省电=${stateField(state.powerSave)}, Doze=${stateField(state.doze)}, " +
+            "屏幕=${stateField(state.screen)}, 唤醒锁=${wakeField(state.wakeHeld)}"
+    }
+    return "${padDisplayEnd(label, MONITOR_EVENT_WIDTH)} | $body$status"
+}
+
+internal fun stateChangeLine(previous: MachineState, current: MachineState): String? {
+    val parts = ArrayList<String>(5)
+    fun change(name: String, before: String?, after: String?) {
+        if (before != after) parts.add("$name=${stateField(after)}")
+    }
+    change("进程", previous.process, current.process)
+    change("电池优化", previous.batteryOpt, current.batteryOpt)
+    change("省电", previous.powerSave, current.powerSave)
+    change("Doze", previous.doze, current.doze)
+    change("屏幕", previous.screen, current.screen)
+    if (parts.isEmpty()) return null
+    return "状态变化 | ${parts.joinToString(", ")}"
 }
 
 internal fun zoneTemps(battery: Float?, zones: List<ZoneTemp>): MachineTemps {
@@ -195,7 +227,7 @@ internal fun machineState(
 )
 
 private fun cpuPercent(value: Int?): String =
-    (value?.toString() ?: "--").padStart(4) + "%"
+    if (value == null) "  --" else "${value}%".padStart(4)
 
 private fun memoryMb(value: Int): String = "${value}MB".padStart(7)
 
@@ -217,26 +249,44 @@ private fun wakeField(held: Boolean?): String = when (held) {
 private fun celsiusText(value: Float): String = "%.1f".format(Locale.US, value)
 
 internal class MachineProbe(private val context: Context) {
-    private var last: CpuSample? = null
-    private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    private var lastMachine: Pair<Long, Long>? = null
+    private var lastProcessCpuMs: Long? = null
+    private var lastProcessAt: Long? = null
+    private var lastState: MachineState? = null
 
     @Synchronized
-    fun snapshot(label: String, wakeHeld: Boolean = false): String {
-        val current = readCpu()
-        val percents = if (current != null && last != null) cpuPercents(last!!, current, cores) else null
-        if (current != null) last = current
+    fun snapshot(label: String, wakeHeld: Boolean = false, includeState: Boolean = false): String {
+        val machineNow = readMachineCpu()
+        val machinePct = if (machineNow != null && lastMachine != null) {
+            machineCpuPercent(lastMachine!!, machineNow)
+        } else {
+            null
+        }
+        if (machineNow != null) lastMachine = machineNow
+        val processPct = readProcessCpuPercent()
         val memory = readMemory()
         return machineLine(
             label,
-            percents?.first,
-            percents?.second,
+            machinePct,
+            processPct,
             memory.processMb,
             memory.availMb,
             memory.totalMb,
             zoneTemps(readBattery(), readZones()),
             readThermalStatus(),
             readProcess(wakeHeld),
+            includeState,
         )
+    }
+
+    /** 与上次快照比较。唤醒锁变化忽略。第一次只记下，不报变化。 */
+    @Synchronized
+    fun pollStateChange(wakeHeld: Boolean = false): String? {
+        val current = readProcess(wakeHeld)
+        val previous = lastState
+        lastState = current
+        if (previous == null) return null
+        return stateChangeLine(previous, current)
     }
 
     private fun readProcess(wakeHeld: Boolean): MachineState {
@@ -255,10 +305,20 @@ internal class MachineProbe(private val context: Context) {
         return machineState(importance, ignoring, powerSave, idle, interactive, wakeHeld)
     }
 
-    private fun readCpu(): CpuSample? {
-        val total = parseCpuTotal(readText(File("/proc/stat")) ?: return null) ?: return null
-        val process = parseProcessJiffies(readText(File("/proc/self/stat")) ?: return null) ?: return null
-        return CpuSample(total.first, total.second, process)
+    private fun readMachineCpu(): Pair<Long, Long>? {
+        val stat = readText(File("/proc/stat")) ?: return null
+        return parseCpuTotal(stat)
+    }
+
+    private fun readProcessCpuPercent(): Int? {
+        val cpuMs = android.os.Process.getElapsedCpuTime()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val previousCpu = lastProcessCpuMs
+        val previousAt = lastProcessAt
+        lastProcessCpuMs = cpuMs
+        lastProcessAt = now
+        if (previousCpu == null || previousAt == null) return null
+        return processCpuPercent(previousCpu, cpuMs, now - previousAt)
     }
 
     private fun readMemory(): MemoryMb {

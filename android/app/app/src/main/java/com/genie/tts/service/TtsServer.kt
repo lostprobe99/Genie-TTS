@@ -182,7 +182,7 @@ internal class TtsServer(
 
     private fun reject(client: Socket) {
         val host = client.inetAddress?.hostAddress ?: "?"
-        log(LogLevel.WARN, LogModule.WEB, "$host 503 服务忙 拒绝")
+        log(LogLevel.WARN, LogModule.WEB, "对端 $host 503 服务忙 拒绝")
         try {
             client.soTimeout = 15_000
             writeText(client.getOutputStream(), 503, "Server is busy")
@@ -206,18 +206,18 @@ internal class TtsServer(
         val method = requestLine.getOrNull(0).orEmpty()
         val path = requestLine.getOrNull(1).orEmpty().substringBefore("?")
         if (method != "POST") {
-            log(LogLevel.ERROR, LogModule.WEB, "$host ${method.ifBlank { "请求" }} $path 405")
+            log(LogLevel.ERROR, LogModule.WEB, "对端 $host ${method.ifBlank { "请求" }} $path 405")
             writeText(output, 405, "Method Not Allowed")
             return
         }
         if (path != "/tts") {
-            log(LogLevel.ERROR, LogModule.WEB, "$host $method $path 404")
+            log(LogLevel.ERROR, LogModule.WEB, "对端 $host $method $path 404")
             writeText(output, 404, "Not Found")
             return
         }
         val length = contentLength(lines)
         if (length !in 0..MAX_BODY) {
-            log(LogLevel.ERROR, LogModule.WEB, "$host 正文长度不对")
+            log(LogLevel.ERROR, LogModule.WEB, "对端 $host 正文长度不对")
             writeText(output, 400, "Text is required")
             onCall(true, 0.0)
             return
@@ -232,14 +232,14 @@ internal class TtsServer(
         val request = try {
             TtsProtocol.parseBody(String(body, 0, read, Charsets.UTF_8))
         } catch (error: TtsException) {
-            log(LogLevel.ERROR, LogModule.WEB, "$host ${error.status} ${error.message}")
+            log(LogLevel.ERROR, LogModule.WEB, "对端 $host ${error.status} ${error.message}")
             writeText(output, error.status, error.message ?: "Text is required")
             onCall(true, 0.0)
             return
         }
         val sampleRate = characters()[request.characterName]
         if (sampleRate == null) {
-            log(LogLevel.ERROR, LogModule.WEB, "$host 404 character '${request.characterName}' not found")
+            log(LogLevel.ERROR, LogModule.WEB, "对端 $host 404 character '${request.characterName}' not found")
             writeText(output, 404, "character '${request.characterName}' not found")
             onCall(true, 0.0)
             return
@@ -390,7 +390,7 @@ internal class TtsServer(
                 } else {
                     "音频已发完 ${segments}段/${sentKB}KB 用时 ${secondsText(sendMs)} 秒"
                 }
-                log(sendLevel, LogModule.WEB, "$host $sendNote")
+                log(sendLevel, LogModule.WEB, "对端 $host $sendNote")
             }
             val ending = failed ?: "完成"
             val level = when (failed) {
@@ -401,7 +401,7 @@ internal class TtsServer(
             log(
                 level,
                 LogModule.WEB,
-                "$host $ending ${segments}段 音频 ${secondsText(spokenMs)} 秒 用时 ${secondsText(wallMs)} 秒",
+                "对端 $host $ending ${segments}段 音频 ${secondsText(spokenMs)} 秒 用时 ${secondsText(wallMs)} 秒",
                 failure ?: synthError.get(),
             )
             onCall(failed != null && failed != "客户端断开", spokenMs)

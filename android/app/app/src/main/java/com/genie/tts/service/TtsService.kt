@@ -146,7 +146,8 @@ class TtsService : Service() {
                     )
                 }
                 TtsLog.add(LogLevel.INFO, LogModule.SERVICE, "接口已打开 端口 $port")
-                logMachine("开机")
+                logMachine("开机", includeState = true)
+                noteStateChange()
                 startHeartbeat()
                 getSystemService(NotificationManager::class.java).notify(ServiceNotification.ID, notification())
             } catch (error: Exception) {
@@ -176,11 +177,17 @@ class TtsService : Service() {
         }
     }
 
-    private fun logMachine(label: String) {
-        val read = runCatching { machine.snapshot(label, wakeHeld.get()) }
+    private fun logMachine(label: String, includeState: Boolean = false) {
+        val read = runCatching { machine.snapshot(label, wakeHeld.get(), includeState) }
         val line = read.getOrElse { "$label 机器读不到" }
         val level = if (read.isSuccess) LogLevel.INFO else LogLevel.WARN
         TtsLog.add(level, LogModule.MONITOR, line)
+        if (!includeState) noteStateChange()
+    }
+
+    private fun noteStateChange() {
+        val line = runCatching { machine.pollStateChange(wakeHeld.get()) }.getOrNull() ?: return
+        TtsLog.add(LogLevel.INFO, LogModule.MONITOR, line)
     }
 
     private fun startHeartbeat() {
@@ -206,6 +213,7 @@ class TtsService : Service() {
             val now = SystemClock.elapsedRealtime()
             val stall = heartbeatStallMs(last, now)
             last = now
+            noteStateChange()
             if (stall != null) {
                 TtsLog.add(LogLevel.WARN, LogModule.MONITOR, "心跳中断 ${secondsText(stall.toDouble())} 秒")
                 logMachine("心跳后")
