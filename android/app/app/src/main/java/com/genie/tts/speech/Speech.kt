@@ -36,7 +36,7 @@ internal data class Clip(
     val error: String?,
 )
 
-internal class RefMismatch : Exception("参考音素和角色包里的原文对不上，请重新导入这个角色")
+internal class RefMismatch : Exception("参考音素与角色模型包原文不一致，请重新导入该角色")
 
 internal class Speech(
     private val filesDir: File,
@@ -103,7 +103,7 @@ internal class Speech(
     ): Clip {
         val phones = mixed().speak(piece)
         if (phones.ids.isEmpty()) {
-            return Clip(piece, null, characterSampleRate(character), "这句没有读出来")
+            return Clip(piece, null, characterSampleRate(character), "该句合成失败")
         }
         val length = phones.ids.size
         val textSeq = OwnedTensor.fromLongs(
@@ -123,7 +123,7 @@ internal class Speech(
         if (report.samples.isEmpty()) {
             val spoken = piece.replace("\n", " ").trim()
             TtsLog.add(LogLevel.WARN, LogModule.SPEECH, "解码立即结束，已跳过 第 ${index + 1} 句 $spoken")
-            return Clip(piece, null, report.sampleRate, "这句没有读出来")
+            return Clip(piece, null, report.sampleRate, "该句合成失败")
         }
         return Clip(piece, report.samples, report.sampleRate, null)
     }
@@ -214,12 +214,12 @@ internal class Speech(
         return loaded
     }
 
-    /** 朗读资源打不开时给出中文原因，避免主屏只看到「这句没有读出来」。 */
+    /** 朗读资源打不开时给出中文原因，避免主屏只看到「该句合成失败」。 */
     private fun g2pFiles(): G2pFiles = G2pFiles { name ->
         try {
             openAsset("g2p/$name")
         } catch (error: Exception) {
-            throw IllegalStateException("读不到朗读资源 g2p/$name", error)
+            throw IllegalStateException("无法读取朗读资源 g2p/$name", error)
         }
     }
 
@@ -294,7 +294,7 @@ internal fun playSamples(
     onStarted: (focusGranted: Boolean) -> Unit = {},
     onProgress: (played: Int, total: Int) -> Unit = { _, _ -> },
 ) {
-    if (samples.isEmpty()) error("这句没有声音")
+    if (samples.isEmpty()) error("该句没有有效音频")
     val audioManager = context.getSystemService(AudioManager::class.java)
     val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -330,14 +330,14 @@ internal fun playSamples(
     }
     try {
         track.play()
-        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) error("播放没有开始")
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) error("播放未能启动")
         onStarted(granted)
         report(0, force = true)
         var offset = 0
         while (offset < samples.size && !stop()) {
             val count = min(4096, samples.size - offset)
             val wrote = track.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
-            if (wrote <= 0) error("播放没有开始")
+            if (wrote <= 0) error("播放未能启动")
             offset += wrote
             report(track.playbackHeadPosition)
         }

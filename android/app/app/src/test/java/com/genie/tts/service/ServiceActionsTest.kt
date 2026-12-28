@@ -49,7 +49,7 @@ class ServiceActionsTest {
         val harness = harness()
         harness.actions.restorePort()
         assertEquals(PortCommit.Invalid, harness.actions.commitPort("0"))
-        assertEquals(listOf("端口要在 1 到 65535 之间"), harness.notices)
+        assertEquals(listOf("端口须在 1 到 65535 之间"), harness.notices)
         assertEquals(TtsPorts.DEFAULT, harness.states.current().port)
         assertFalse(File(harness.dir, "tts-port.txt").isFile)
         assertEquals(0, harness.started)

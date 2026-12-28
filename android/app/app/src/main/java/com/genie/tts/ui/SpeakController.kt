@@ -184,9 +184,9 @@ internal class SpeakController(
     }
 
     fun paint(state: SpeakSnapshot) {
-        val warn = state.workNote.contains("没有声音") ||
+        val warn = state.workNote.contains("接近静音") ||
             state.workNote.contains("占用") ||
-            state.workNote.contains("没有可以播放")
+            state.workNote.contains("没有可播放")
         workStatus.text = when {
             state.synthesizing && state.loadingModel -> activity.getString(R.string.loading_short)
             state.synthesizing -> activity.getString(R.string.synth_short)
@@ -245,7 +245,7 @@ internal class SpeakController(
         return note.isBlank() ||
             note.startsWith("正在加载") ||
             note.startsWith("正在合成") ||
-            note.startsWith("正在打开") ||
+            note.startsWith("正在开始") ||
             note.startsWith("正在播放") ||
             note.startsWith("合成完成") ||
             note == "播放结束" ||

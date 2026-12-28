@@ -43,7 +43,7 @@ internal class ServiceActions(
     fun commitPort(raw: String): PortCommit {
         val value = parsePort(raw)
         if (value == null) {
-            notice("端口要在 1 到 65535 之间")
+            notice("端口须在 1 到 65535 之间")
             return PortCommit.Invalid
         }
         val now = states.current()

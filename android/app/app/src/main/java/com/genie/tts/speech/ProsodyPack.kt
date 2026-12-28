@@ -17,12 +17,12 @@ object ProsodyPack {
         try {
             unzip(input, staging)
             val model = staging.walkTopDown().firstOrNull { it.isFile && it.name == Prosody.FILE_NAME }
-                ?: error("韵律包里没有 ${Prosody.FILE_NAME}")
+                ?: error("韵律模型包中缺少 ${Prosody.FILE_NAME}")
             val manifest = staging.walkTopDown().firstOrNull { it.isFile && it.name == "manifest.json" }
             if (manifest != null) {
                 val json = JSONObject(manifest.readText())
-                if (json.optString("id") != "prosody") error("这不是韵律包")
-                if (json.optLong("size") != Prosody.MODEL_BYTES) error("韵律包说明里的大小不对")
+                if (json.optString("id") != "prosody") error("该文件不是韵律模型包")
+                if (json.optLong("size") != Prosody.MODEL_BYTES) error("韵律模型包说明里的大小不对")
             }
             install(filesDir, model)
         } finally {
@@ -57,11 +57,11 @@ object ProsodyPack {
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_NOT_FOUND) {
                 dest.delete()
-                error("这次 release 里还没有韵律包，可以先从文件导入")
+                error("当前资源版本中暂无韵律模型包，请先从本地文件导入")
             }
             if (code !in listOf(HttpURLConnection.HTTP_OK, HttpURLConnection.HTTP_PARTIAL)) {
                 dest.delete()
-                error("下载失败（$code）")
+                error("下载失败（$code），请稍后重试")
             }
             val append = code == HttpURLConnection.HTTP_PARTIAL
             if (!append) dest.delete()
@@ -98,8 +98,8 @@ object ProsodyPack {
         dest.parentFile?.mkdirs()
         val temp = File(dest.parentFile, "${dest.name}.part")
         model.copyTo(temp, overwrite = true)
-        if (dest.exists() && !dest.delete()) error("无法替换韵律模型")
-        if (!temp.renameTo(dest)) error("无法保存韵律模型")
+        if (dest.exists() && !dest.delete()) error("无法替换韵律模型，请重试")
+        if (!temp.renameTo(dest)) error("无法保存韵律模型，请重试")
     }
 
     private fun open(url: String, existing: Long): HttpURLConnection {

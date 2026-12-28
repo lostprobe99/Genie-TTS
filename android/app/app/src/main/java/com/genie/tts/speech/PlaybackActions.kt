@@ -145,7 +145,7 @@ internal class PlaybackActions(
                 kind = PlaybackKind.Sentences,
                 previewId = null,
                 active = -1,
-                note = "正在打开播放",
+                note = "正在开始播放",
                 focusGranted = true,
                 banner = null,
                 bannerOwned = true,
@@ -229,7 +229,7 @@ internal class PlaybackActions(
                 note = "",
                 focusGranted = true,
                 bannerOwned = true,
-                banner = if (quiet) "这句几乎没有声音" else "正在打开试听",
+                banner = if (quiet) "该句音频接近静音" else "正在开始试听",
             )
         }
         player.start(
@@ -302,8 +302,8 @@ internal class PlaybackActions(
         val clock = "${formatCount(played, sampleRate)}/${formatCount(total, sampleRate)} 秒"
         val head = "正在播放第 ${index + 1} 句 · $clock"
         return when {
-            quiet -> "$head，这句几乎没有声音"
-            !granted -> "声音可能被其他应用占用。$head"
+            quiet -> "$head，该句音频接近静音"
+            !granted -> "音频可能被其他应用占用。$head"
             else -> head
         }
     }
@@ -311,8 +311,8 @@ internal class PlaybackActions(
     private fun previewLine(played: Int, total: Int, sampleRate: Int, quiet: Boolean, granted: Boolean): String {
         val clock = "${formatCount(played, sampleRate)}/${formatCount(total, sampleRate)} 秒"
         return when {
-            quiet -> "正在试听 $clock，这句几乎没有声音"
-            !granted -> "声音可能被其他应用占用。正在试听 $clock"
+            quiet -> "正在试听 $clock，该句音频接近静音"
+            !granted -> "音频可能被其他应用占用。正在试听 $clock"
             else -> "正在试听 $clock"
         }
     }

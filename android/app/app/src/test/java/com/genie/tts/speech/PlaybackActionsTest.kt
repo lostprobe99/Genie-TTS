@@ -21,7 +21,7 @@ class PlaybackActionsTest {
         }
         playback.play(listOf(0), listOf(Clip("甲", floatArrayOf(0.2f), 32000, null)))
         assertTrue(seen.await(5, TimeUnit.SECONDS))
-        assertTrue(line.contains("声音可能被其他应用占用"))
+        assertTrue(line.contains("音频可能被其他应用占用"))
         assertTrue(line.contains("正在播放第 1 句"))
         waitUntil { playback.current().note == "播放结束" }
         assertFalse(playback.current().playing)
@@ -39,7 +39,7 @@ class PlaybackActionsTest {
         }
         playback.play(listOf(0), listOf(Clip("甲", floatArrayOf(0.2f), 32000, null)))
         assertTrue(entered.await(5, TimeUnit.SECONDS))
-        assertEquals("正在打开播放", playback.current().note)
+        assertEquals("正在开始播放", playback.current().note)
         assertEquals(0, playback.current().active)
         playback.stop()
         assertTrue(left.await(5, TimeUnit.SECONDS))

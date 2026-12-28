@@ -44,14 +44,14 @@ internal class CharacterRepository(private val store: CharacterStore) : Characte
             if (replaced) {
                 val saved = File(filesDir, "$BACKUP_PREFIX${info.id}")
                 saved.deleteRecursively()
-                if (!dest.renameTo(saved)) error("无法替换已有角色 ${info.id}")
+                if (!dest.renameTo(saved)) error("无法替换已有角色 ${info.id}，请重试")
                 backup = saved
             } else {
                 dest.parentFile?.mkdirs()
             }
             if (!staged.root.renameTo(dest)) {
                 backup?.renameTo(dest)
-                error("无法保存角色 ${info.id}")
+                error("无法保存角色 ${info.id}，请重试")
             }
             installed = dest
             val chosen = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: previous?.name?.trim()?.takeIf { it.isNotEmpty() }
@@ -81,7 +81,7 @@ internal class CharacterRepository(private val store: CharacterStore) : Characte
 
     override fun rename(info: CharacterInfo, name: String) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) error("名字不能是空的")
+        if (trimmed.isEmpty()) error("显示名称不能为空")
         store.rename(info.id, trimmed)
     }
 

@@ -126,8 +126,8 @@ class TtsEngine(
                 if (cancelled()) throw SynthesisCancelled()
                 steps = idx
                 val feed = HashMap<String, OnnxTensor>(STAGE_INPUTS.size)
-                feed[STAGE_INPUTS[0]] = yTensor ?: error("解码没有输出")
-                feed[STAGE_INPUTS[1]] = yEmbTensor ?: error("解码没有输出")
+                feed[STAGE_INPUTS[0]] = yTensor ?: error("解码未产生输出")
+                feed[STAGE_INPUTS[1]] = yEmbTensor ?: error("解码未产生输出")
                 cacheTensors.forEachIndexed { index, tensor -> feed[STAGE_INPUTS[index + 2]] = tensor }
                 val result = stage.run(feed)
                 if (closeInputs) {
@@ -146,7 +146,7 @@ class TtsEngine(
                 if (stop) break
             }
             if (cancelled()) throw SynthesisCancelled()
-            stoppedY = OwnedTensor.fromOutput(yTensor ?: error("解码没有输出"))
+            stoppedY = OwnedTensor.fromOutput(yTensor ?: error("解码未产生输出"))
         } finally {
             if (closeInputs) {
                 yTensor?.close()
@@ -158,7 +158,7 @@ class TtsEngine(
         val decoderMs = SystemClock.elapsedRealtime() - decoderStart
         val decoderCpuMs = (Process.getElapsedCpuTime() - decoderCpuStart).coerceAtLeast(0)
 
-        val semantic = finishSemantic(stoppedY ?: error("解码没有输出"), steps)
+        val semantic = finishSemantic(stoppedY ?: error("解码未产生输出"), steps)
         if (semantic == null) {
             return SynthesisReport(
                 samples = FloatArray(0),

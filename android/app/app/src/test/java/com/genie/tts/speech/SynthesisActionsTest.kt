@@ -53,7 +53,7 @@ class SynthesisActionsTest {
         val state = actions.current()
         assertFalse(lane.isBusy())
         assertFalse(state.synthesizing)
-        assertEquals("合成完成，1 句可播放", state.note)
+        assertEquals("合成完成，共 1 句可播放", state.note)
         assertEquals("你好", state.clips.single()?.text)
         assertEquals(800L, state.elapsedMs)
         assertEquals("", playback.current().note)
@@ -138,12 +138,12 @@ class SynthesisActionsTest {
         val actions = actions(
             lane = lane,
             playback = playback,
-            preview = { _, _, _, _ -> Clip("参考", null, 32000, "这句没有读出来") },
+            preview = { _, _, _, _ -> Clip("参考", null, 32000, "该句合成失败") },
         )
         actions.preview(character(), "1.0（1）")
         assertFalse(lane.isBusy())
         assertNull(playback.current().previewId)
-        assertEquals("这句没有读出来", playback.current().alert)
+        assertEquals("该句合成失败", playback.current().alert)
         assertNull(playback.current().banner)
     }
 

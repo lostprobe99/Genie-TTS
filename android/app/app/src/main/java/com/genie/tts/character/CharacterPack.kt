@@ -85,10 +85,10 @@ internal object CharacterPack : CharacterDisk {
         val manifest = items
             .filter { it.name.substringAfterLast('/') == CharacterPackSchema.MANIFEST && safeZipPath(it.name) }
             .minByOrNull { it.name.count { char -> char == '/' } }
-            ?: error("压缩包里没有 manifest.json")
+            ?: error("压缩包中缺少 manifest.json")
         val json = JSONObject(readZipEntry(channel, manifest, 1_000_000).toString(Charsets.UTF_8))
         val id = CharacterPackSchema.normalizeId(json.optString("id"))
-        if (!CharacterPackSchema.isValidId(id)) error("角色 id 不合法")
+        if (!CharacterPackSchema.isValidId(id)) error("角色 ID 无效")
         val packName = json.optString("name").ifBlank { displayName(id) }
         val refText = json.optString(CharacterPackSchema.KEY_REF_TEXT)
         val audio = items
@@ -148,7 +148,7 @@ internal object CharacterPack : CharacterDisk {
         val json = JSONObject(manifest.readText())
         val raw = json.optString("id").ifBlank { json.optString("character") }.ifBlank { "feibi" }
         val id = CharacterPackSchema.normalizeId(raw)
-        if (!CharacterPackSchema.isValidId(id)) error("旧目录里的角色 id 不合法")
+        if (!CharacterPackSchema.isValidId(id)) error("旧目录里的角色 ID 不合法")
         return id
     }
 
@@ -214,9 +214,9 @@ internal object CharacterPack : CharacterDisk {
     }
 
     private fun validate(root: File, manifest: JSONObject) {
-        if (manifest.optInt("format", 0) != CharacterPackSchema.FORMAT) error("这个包不是可导入的角色包")
+        if (manifest.optInt("format", 0) != CharacterPackSchema.FORMAT) error("这个包不是可导入的角色模型包")
         val id = CharacterPackSchema.normalizeId(manifest.optString("id"))
-        if (!CharacterPackSchema.isValidId(id)) error("角色 id 不合法")
+        if (!CharacterPackSchema.isValidId(id)) error("角色 ID 无效")
         if (manifest.optString(CharacterPackSchema.KEY_REF_TEXT).isBlank()) incomplete("角色包缺少参考原文")
         if (manifest.optInt(CharacterPackSchema.KEY_SAMPLE_RATE, 0) <= 0) incomplete("角色包缺少采样率")
         val tensors = manifest.optJSONObject(CharacterPackSchema.KEY_TENSORS) ?: incomplete("角色包缺少张量")
@@ -244,7 +244,7 @@ internal object CharacterPack : CharacterDisk {
     fun read(root: File): CharacterInfo {
         val manifest = JSONObject(CharacterPackSchema.manifestFile(root).readText())
         val id = CharacterPackSchema.normalizeId(manifest.optString("id").ifBlank { manifest.optString("character") })
-        if (!CharacterPackSchema.isValidId(id)) error("角色 id 不合法")
+        if (!CharacterPackSchema.isValidId(id)) error("角色 ID 无效")
         val saved = File(root, CharacterPackSchema.LEGACY_NAME_FILE).takeIf { it.isFile }?.readText()?.trim()
         val name = saved?.takeIf { it.isNotEmpty() } ?: manifest.optString("name").ifBlank { displayName(id) }
         val refText = manifest.optString(CharacterPackSchema.KEY_REF_TEXT)
@@ -349,7 +349,7 @@ internal object CharacterPack : CharacterDisk {
 
     private fun readZipEntry(channel: FileChannel, item: ZipItem, limit: Long): ByteArray {
         if (item.size > limit || item.compressedSize > limit) error("压缩包里的文件太大")
-        if (item.method != 0 && item.method != 8) error("参考音频读不出来")
+        if (item.method != 0 && item.method != 8) error("无法读取参考音频")
         val local = readAt(channel, item.offset, 30)
         if (local.getInt(0) != 0x04034b50) incomplete("压缩包不完整")
         val nameLen = local.getShort(26).toInt() and 0xffff
@@ -376,10 +376,10 @@ internal object CharacterPack : CharacterDisk {
                 if (produced > limit) error("压缩包里的文件太大")
                 output.write(buffer, 0, count)
             }
-            if (!inflater.finished()) error("参考音频读不出来")
+            if (!inflater.finished()) error("无法读取参考音频")
             output.toByteArray()
         } catch (error: DataFormatException) {
-            error("参考音频读不出来")
+            error("无法读取参考音频")
         } finally {
             inflater.end()
         }

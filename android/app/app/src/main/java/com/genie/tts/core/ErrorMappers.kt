@@ -15,9 +15,9 @@ internal fun Throwable.asFailure(): AppFailure = when (this) {
 internal fun uiText(error: Throwable): String {
     val failure = error.asFailure()
     val spoken = when (failure) {
-        is AppFailure.PackIncomplete -> "角色包不完整，请重新导入"
-        is AppFailure.ReferenceMismatch -> "参考音素和角色包里的原文对不上，请重新导入这个角色"
-        is AppFailure.CharacterNotFound -> "没有这个角色"
+        is AppFailure.PackIncomplete -> "角色模型包不完整，请重新导入"
+        is AppFailure.ReferenceMismatch -> "参考音素与角色模型包原文不一致，请重新导入该角色"
+        is AppFailure.CharacterNotFound -> "未找到该角色"
         is AppFailure.Cancelled, is AppFailure.ClientDisconnected -> "已停止"
         is AppFailure.Busy -> "正在合成"
         is AppFailure.TimedOut, is AppFailure.ModelLoadFailed -> "合成没有完成"
@@ -31,9 +31,9 @@ internal fun uiText(error: Throwable): String {
 
 /** 某一句失败时给分句列表看的字。整次合成的提示用 [uiText]。 */
 internal fun sentenceUiText(error: Throwable): String = when (error.asFailure()) {
-    is AppFailure.PackIncomplete -> "角色包不完整，请重新导入"
-    is AppFailure.ReferenceMismatch -> "参考音素和角色包里的原文对不上，请重新导入这个角色"
-    else -> "这句没有读出来"
+    is AppFailure.PackIncomplete -> "角色模型包不完整，请重新导入"
+    is AppFailure.ReferenceMismatch -> "参考音素与角色模型包原文不一致，请重新导入该角色"
+    else -> "该句合成失败"
 }
 
 internal data class HttpFailure(val status: Int, val message: String)

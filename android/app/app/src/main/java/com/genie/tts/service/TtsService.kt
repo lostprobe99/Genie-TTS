@@ -144,11 +144,13 @@ class TtsService : Service() {
                 getSystemService(NotificationManager::class.java).notify(ServiceNotification.ID, notification())
             } catch (error: Exception) {
                 if (stale(ticket)) return@thread
-                val message = if (error is java.net.BindException) {
+                val occupied = error is java.net.BindException
+                val uiMessage = if (occupied) {
                     "端口 $port 已被占用"
                 } else {
-                    "接口没有打开"
+                    "朗读接口启动失败"
                 }
+                val logMessage = if (occupied) uiMessage else "接口没有打开"
                 ServiceStates.store.update {
                     it.copy(
                         running = false,
@@ -157,10 +159,10 @@ class TtsService : Service() {
                         requests = 0,
                         failures = 0,
                         audioMs = 0.0,
-                        error = message,
+                        error = uiMessage,
                     )
                 }
-                TtsLog.add(LogLevel.ERROR, LogModule.SERVICE, message, error.takeUnless { it is java.net.BindException })
+                TtsLog.add(LogLevel.ERROR, LogModule.SERVICE, logMessage, error.takeUnless { occupied })
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }

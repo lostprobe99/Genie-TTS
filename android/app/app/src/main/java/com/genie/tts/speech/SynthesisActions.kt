@@ -34,9 +34,9 @@ internal fun synthesisSummary(clips: List<Clip?>): String {
     val playable = clips.count { it?.samples != null }
     val quiet = clips.count { clip -> clip?.samples?.let(::isQuiet) == true }
     return when {
-        playable == 0 -> "没有可以播放的句子"
-        quiet == playable -> "合成完成，但是几乎没有声音"
-        else -> "合成完成，$playable 句可播放"
+        playable == 0 -> "没有可播放的句子"
+        quiet == playable -> "合成完成，但音频接近静音"
+        else -> "合成完成，共 $playable 句可播放"
     }
 }
 
@@ -109,7 +109,7 @@ internal class SynthesisActions(
                 synthesizing = true,
                 loadingModel = true,
                 active = 0,
-                note = "正在加载模型，共 ${pieces.size} 句",
+                note = "正在加载模型（共 ${pieces.size} 句）",
                 startedAt = clock(),
                 run = run,
                 alertId = it.alertId,
@@ -133,9 +133,9 @@ internal class SynthesisActions(
                                     loadingModel = loading,
                                     active = if (!loading && index in state.clips.indices) index else state.active,
                                     note = if (loading) {
-                                        "正在加载模型，共 ${pieces.size} 句"
+                                        "正在加载模型（共 ${pieces.size} 句）"
                                     } else {
-                                        "正在合成第 ${index + 1} 句，共 ${pieces.size} 句"
+                                        "正在合成第 ${index + 1} 句（共 ${pieces.size} 句）"
                                     },
                                 )
                             }
@@ -205,7 +205,7 @@ internal class SynthesisActions(
                         threads(),
                         { loading, _ ->
                             if (runs.get() != run) return@previewPiece
-                            playback.previewStatus(if (loading) "正在加载模型" else "正在生成试听")
+                            playback.previewStatus(if (loading) "正在加载模型" else "正在生成试听音频")
                         },
                         { handle.isCancelled() },
                     )
@@ -223,7 +223,7 @@ internal class SynthesisActions(
                 val samples = clip.samples
                 if (samples == null) {
                     if (runs.get() != run) return@runAsync
-                    val detail = clip.error ?: "这句没有读出来"
+                    val detail = clip.error ?: "该句合成失败"
                     log(LogLevel.WARN, "试听没有声音 ${character.id} $detail")
                     playback.failPreview(detail)
                     return@runAsync
