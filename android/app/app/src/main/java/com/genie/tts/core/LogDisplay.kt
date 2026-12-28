@@ -9,11 +9,6 @@ internal data class LogPresentation(
     val boldParts: List<String> = emptyList(),
 )
 
-internal data class LogGroupMark(
-    val group: Int,
-    val warn: Boolean,
-)
-
 private val SENTENCE_TIMING = Regex("""^第 \d+ 句 解码 """)
 private val MONITOR_EVENT = Regex("""^(开机|请求前|请求后|心跳后)\s*\|""")
 private val STATE_CHANGE = Regex("""^状态变化\s*\|""")
@@ -43,40 +38,6 @@ internal fun presentLogLine(line: LogLine, expanded: Boolean = false): LogPresen
         return LogPresentation(primary = message, detail = message, detailOnly = true)
     }
     return LogPresentation(primary = message, boldParts = alertParts(message))
-}
-
-internal fun assignLogGroups(lines: List<LogLine>): List<LogGroupMark> {
-    val marks = ArrayList<LogGroupMark>(lines.size)
-    var group = 0
-    var open = false
-    var warn = false
-    val pending = ArrayList<Int>()
-    fun flush() {
-        pending.forEach { index -> marks[index] = LogGroupMark(group, warn) }
-        pending.clear()
-    }
-    lines.forEachIndexed { index, line ->
-        if (startsRequest(line)) {
-            if (open) flush()
-            group += 1
-            open = true
-            warn = false
-        }
-        if (!open) {
-            marks.add(LogGroupMark(0, false))
-            return@forEachIndexed
-        }
-        marks.add(LogGroupMark(group, false))
-        pending.add(index)
-        if (line.level == LogLevel.WARN || line.level == LogLevel.ERROR) warn = true
-        if (endsRequest(line)) {
-            flush()
-            open = false
-            warn = false
-        }
-    }
-    if (open) flush()
-    return marks
 }
 
 private fun presentMonitor(message: String, expanded: Boolean): LogPresentation {
@@ -121,12 +82,3 @@ private fun alertParts(message: String): List<String> = buildList {
     if ("音频发送中断" in message) add("音频发送中断")
 }
 
-private fun startsRequest(line: LogLine): Boolean =
-    (line.module == "Web" && " 请求" in line.message) ||
-        (line.module == "语音合成" && line.message.startsWith("主屏开始"))
-
-private fun endsRequest(line: LogLine): Boolean {
-    val text = line.message
-    return (line.module == "Web" && (text.contains(" 完成 ") || "客户端断开" in text || " 503 " in text || text.endsWith(" 404") || " 404 " in text)) ||
-        (line.module == "语音合成" && (text.startsWith("主屏完成") || text.startsWith("主屏合成失败")))
-}

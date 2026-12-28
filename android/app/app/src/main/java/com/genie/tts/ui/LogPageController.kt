@@ -5,13 +5,11 @@ import com.genie.tts.databinding.ItemLogLineBinding
 import androidx.core.content.ContextCompat
 import com.genie.tts.R
 import com.genie.tts.core.DEFAULT_LOG_LEVELS
-import com.genie.tts.core.LogGroupMark
 import com.genie.tts.core.LogLevel
 import com.genie.tts.core.LogLine
 import com.genie.tts.core.LogModule
 import com.genie.tts.core.LogPresentation
 import com.genie.tts.core.TtsLog
-import com.genie.tts.core.assignLogGroups
 import com.genie.tts.core.newShownLines
 import com.genie.tts.core.presentLogLine
 import com.genie.tts.core.recentLogText
@@ -157,13 +155,11 @@ internal class LogPageController(
         paintCounts(entries)
         shownSeq = entries.lastOrNull()?.seq ?: 0L
         newLines.visibility = View.GONE
-        val groups = assignLogGroups(shown)
         rows.submit(
-            shown.mapIndexed { index, line ->
+            shown.map { line ->
                 LogRowItem(
                     line = line,
                     presentation = presentLogLine(line, line.seq in expanded),
-                    group = groups[index],
                     expanded = line.seq in expanded,
                 )
             },
@@ -333,7 +329,6 @@ internal class LogPageController(
 private data class LogRowItem(
     val line: LogLine,
     val presentation: LogPresentation,
-    val group: LogGroupMark,
     val expanded: Boolean,
 )
 
@@ -368,7 +363,6 @@ private class LogRowAdapter(
     }
 
     class Holder(row: ItemLogLineBinding) : RecyclerView.ViewHolder(row.root) {
-        private val groupBar: View = row.logRowGroup
         private val divider: View = row.logRowDivider
         private val date: TextView = row.logRowDate
         private val time: TextView = row.logRowTime
@@ -388,10 +382,6 @@ private class LogRowAdapter(
             val line = item.line
             val shown = item.presentation
             itemView.setBackgroundColor(rowColor(line.level))
-            groupBar.visibility = if (item.group.group > 0) View.VISIBLE else View.INVISIBLE
-            groupBar.setBackgroundColor(
-                color(if (item.group.warn) R.color.amber_mark else R.color.teal),
-            )
             divider.visibility = if (first) View.GONE else View.VISIBLE
             date.visibility = if (line.date.isBlank()) View.GONE else View.VISIBLE
             date.text = line.date
