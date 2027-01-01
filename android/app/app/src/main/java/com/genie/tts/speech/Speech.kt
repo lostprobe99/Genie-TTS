@@ -107,7 +107,9 @@ internal class Speech(
         ref: OwnedTensor?,
         stop: () -> Boolean = { false },
     ): Clip {
+        val g2pStart = SystemClock.elapsedRealtime()
         val phones = mixed().speak(piece)
+        val g2pMs = SystemClock.elapsedRealtime() - g2pStart
         if (phones.ids.isEmpty()) {
             return Clip(piece, null, characterSampleRate(character), ClipIssue.Unread)
         }
@@ -116,7 +118,9 @@ internal class Speech(
             longArrayOf(1, length.toLong()),
             LongArray(length) { phones.ids[it].toLong() },
         )
+        val prosodyStart = SystemClock.elapsedRealtime()
         val bert = textBert(phones, threads, ready)
+        val prosodyMs = SystemClock.elapsedRealtime() - prosodyStart
         val report = loaded.synthesize(characterModel(character), textSeq, bert, ::engineLog, ref, speed, stop)
         TtsLog.add(
             LogLevel.INFO,
@@ -125,6 +129,19 @@ internal class Speech(
                 "进程CPU ${secondsText(report.decoderCpuMs.toDouble())}秒 " +
                 "声码器 ${secondsText(report.vocoderMs.toDouble())}秒 " +
                 "进程CPU ${secondsText(report.vocoderCpuMs.toDouble())}秒 语义${report.semanticTokens}token",
+        )
+        TtsLog.add(
+            LogLevel.INFO,
+            LogModule.SPEECH,
+            sentenceStageLine(
+                index + 1,
+                g2pMs,
+                prosodyMs,
+                report.encoderMs,
+                report.firstStageMs,
+                report.decoderMs,
+                report.vocoderMs,
+            ),
         )
         if (report.samples.isEmpty()) {
             val spoken = piece.replace("\n", " ").trim()
@@ -285,6 +302,19 @@ internal class Speech(
 
     private fun sentenceError(error: Exception): ClipIssue = ClipIssue.Failed(error)
 }
+
+/** 同一句各阶段耗时。分隔符只用 ASCII 的 ` | `，方便对照 fp32 和 int8。 */
+internal fun sentenceStageLine(
+    sentence: Int,
+    g2pMs: Long,
+    prosodyMs: Long,
+    encoderMs: Long,
+    firstStageMs: Long,
+    decoderMs: Long,
+    vocoderMs: Long,
+): String = "第 $sentence 句 阶段 | 读音 ${secondsText(g2pMs.toDouble())}秒 | 韵律 ${secondsText(prosodyMs.toDouble())}秒 | " +
+    "encoder ${secondsText(encoderMs.toDouble())}秒 | first-stage ${secondsText(firstStageMs.toDouble())}秒 | " +
+    "解码 ${secondsText(decoderMs.toDouble())}秒 | 声码器 ${secondsText(vocoderMs.toDouble())}秒"
 
 /** 引擎缓存键是「角色 id|线程数」。没有加载时返回 null。 */
 internal fun loadedCharacterId(engineKey: String?): String? {

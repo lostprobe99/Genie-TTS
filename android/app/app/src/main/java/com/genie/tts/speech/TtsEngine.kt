@@ -104,11 +104,13 @@ class TtsEngine(
         val x = encoded[0]
         val prompts = encoded[1]
 
+        val firstStageStart = SystemClock.elapsedRealtime()
         val first = run(
             sessions.getValue("t2s_first_stage_decoder_fp32.onnx"),
             mapOf("x" to x, "prompts" to prompts),
         )
         val stage = sessions.getValue("t2s_stage_decoder_fp32.onnx")
+        val firstStageMs = SystemClock.elapsedRealtime() - firstStageStart
         val decoderStart = SystemClock.elapsedRealtime()
         val decoderCpuStart = Process.getElapsedCpuTime()
         var steps = 0
@@ -166,6 +168,7 @@ class TtsEngine(
                 samples = FloatArray(0),
                 sampleRate = case.sampleRate,
                 encoderMs = encoderMs,
+                firstStageMs = firstStageMs,
                 decoderSteps = 0,
                 semanticTokens = 0,
                 decoderMs = decoderMs,
@@ -199,6 +202,7 @@ class TtsEngine(
             samples = samples,
             sampleRate = case.sampleRate,
             encoderMs = encoderMs,
+            firstStageMs = firstStageMs,
             decoderSteps = steps + 1,
             semanticTokens = semanticTokens,
             decoderMs = decoderMs,
@@ -232,6 +236,7 @@ data class SynthesisReport(
     val samples: FloatArray,
     val sampleRate: Int,
     val encoderMs: Long,
+    val firstStageMs: Long,
     val decoderSteps: Int,
     val semanticTokens: Int,
     val decoderMs: Long,
