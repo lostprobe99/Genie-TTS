@@ -19,10 +19,8 @@ class ProsodyPackImportTest {
         assertTrue(Prosody.fp32Ready(files))
         assertFalse(Prosody.modelFile(files).exists())
         assertEquals(Prosody.FP32_FILE_NAME, Prosody.installedFile(files).name)
-        val logs = mutableListOf<String>()
-        val loaded = ProsodyCache.inferenceFile(files) { _, message -> logs += message }
+        val loaded = ProsodyCache.inferenceFile(files)
         assertEquals(Prosody.fp32File(files), loaded)
-        assertTrue(logs.isEmpty())
         assertFalse(File(files, "roberta/model_fp32.stamp").exists())
     }
 
@@ -34,6 +32,8 @@ class ProsodyPackImportTest {
         assertTrue(Prosody.fp16Ready(files))
         assertFalse(Prosody.fp32Ready(files))
         assertEquals(Prosody.FILE_NAME, Prosody.installedFile(files).name)
+        assertEquals(Prosody.modelFile(files), ProsodyCache.inferenceFile(files))
+        assertFalse(Prosody.fp32File(files).exists())
     }
 
     @Test
