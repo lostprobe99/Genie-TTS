@@ -31,6 +31,17 @@ class ProsodyCacheTest {
         assertFalse(Prosody.modelFile(files).exists())
     }
 
+    @Test
+    fun int8LoadsTheImportedFile() {
+        val files = tempDir()
+        sparse(Prosody.int8File(files), Prosody.INT8_BYTES)
+        val loaded = ProsodyCache.inferenceFile(files)
+        assertEquals(Prosody.int8File(files), loaded)
+        assertTrue(Prosody.int8Ready(files))
+        assertFalse(Prosody.modelFile(files).exists())
+        assertFalse(Prosody.fp32File(files).exists())
+    }
+
     private fun tempDir(): File {
         val dir = File.createTempFile("prosody", "cache").apply {
             delete()

@@ -11,6 +11,11 @@ fp32 包文件名是 prosody-fp32.zip，根目录只有：
 
     manifest.json
     model_fp32.onnx
+
+int8 包文件名是 prosody-int8.zip，根目录只有：
+
+    manifest.json
+    model_int8.onnx
 """
 
 from __future__ import annotations
@@ -27,13 +32,15 @@ FP16_FILE = "model_fp16.onnx"
 FP16_BYTES = 599_034_176
 FP32_FILE = "model_fp32.onnx"
 FP32_BYTES = 1_197_471_083
+INT8_FILE = "model_int8.onnx"
+INT8_BYTES = 300_826_129
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="打包或检查安卓韵律包")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    pack = sub.add_parser("pack", help="把 model_fp16.onnx 或 model_fp32.onnx 打成韵律包")
+    pack = sub.add_parser("pack", help="把 model_fp16.onnx、model_fp32.onnx 或 model_int8.onnx 打成韵律包")
     pack.add_argument("--model", type=Path, required=True)
     pack.add_argument("--output", type=Path, required=True)
 
@@ -49,6 +56,8 @@ def main() -> None:
 
 def kind(model: Path) -> tuple[str, int]:
     size = model.stat().st_size
+    if model.name == INT8_FILE or size == INT8_BYTES:
+        return INT8_FILE, INT8_BYTES
     if model.name == FP32_FILE or size == FP32_BYTES:
         return FP32_FILE, FP32_BYTES
     return FP16_FILE, FP16_BYTES
@@ -78,10 +87,10 @@ def check_zip(path: Path) -> None:
         names = set(archive.namelist())
         manifest = json.loads(archive.read("manifest.json"))
         file_name = manifest.get("file")
-        if file_name not in {FP16_FILE, FP32_FILE} or names != {"manifest.json", file_name}:
+        if file_name not in {FP16_FILE, FP32_FILE, INT8_FILE} or names != {"manifest.json", file_name}:
             raise SystemExit(f"韵律包里的文件不对：{sorted(names)}")
         info = archive.getinfo(file_name)
-    expected_size = FP32_BYTES if file_name == FP32_FILE else FP16_BYTES
+    expected_size = {FP32_FILE: FP32_BYTES, INT8_FILE: INT8_BYTES}.get(file_name, FP16_BYTES)
     expected = {
         "format": FORMAT,
         "id": PACK_ID,

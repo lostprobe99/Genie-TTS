@@ -19,11 +19,11 @@ object ProsodyPack {
         try {
             unzip(input, staging)
             val model = staging.walkTopDown().firstOrNull {
-                it.isFile && (it.name == Prosody.FILE_NAME || it.name == Prosody.FP32_FILE_NAME)
+                it.isFile && Prosody.isModelFile(it.name)
             } ?: shown(
                 R.string.prosody_zip_missing_model,
-                "韵律模型包中缺少 ${Prosody.FILE_NAME} 或 ${Prosody.FP32_FILE_NAME}",
-                "${Prosody.FILE_NAME} 或 ${Prosody.FP32_FILE_NAME}",
+                "韵律模型包中缺少 ${Prosody.FILE_NAME}、${Prosody.FP32_FILE_NAME} 或 ${Prosody.INT8_FILE_NAME}",
+                "${Prosody.FILE_NAME}、${Prosody.FP32_FILE_NAME} 或 ${Prosody.INT8_FILE_NAME}",
             )
             val manifest = staging.walkTopDown().firstOrNull { it.isFile && it.name == "manifest.json" }
             if (manifest != null) {
@@ -108,6 +108,7 @@ object ProsodyPack {
         val dest = File(filesDir, "roberta/$destName")
         dest.parentFile?.mkdirs()
         Prosody.modelFile(filesDir).delete()
+        Prosody.fp32File(filesDir).delete()
         ProsodyCache.drop(filesDir)
         val temp = File(dest.parentFile, "${dest.name}.part")
         model.copyTo(temp, overwrite = true)
@@ -118,12 +119,14 @@ object ProsodyPack {
     private fun installedName(bytes: Long): String = when (bytes) {
         Prosody.MODEL_BYTES -> Prosody.FILE_NAME
         Prosody.FP32_BYTES -> Prosody.FP32_FILE_NAME
+        Prosody.INT8_BYTES -> Prosody.INT8_FILE_NAME
         else -> shown(
             R.string.prosody_model_size,
-            "韵律模型大小是 $bytes 字节，应为 ${Prosody.MODEL_BYTES} 或 ${Prosody.FP32_BYTES}",
+            "韵律模型大小是 $bytes 字节，应为 ${Prosody.MODEL_BYTES}、${Prosody.FP32_BYTES} 或 ${Prosody.INT8_BYTES}",
             bytes,
             Prosody.MODEL_BYTES,
             Prosody.FP32_BYTES,
+            Prosody.INT8_BYTES,
         )
     }
 

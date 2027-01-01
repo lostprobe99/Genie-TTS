@@ -84,10 +84,14 @@ class Prosody(
         const val FILE_NAME = "model_fp16.onnx"
         const val FP32_BYTES = 1197471083L
         const val FP32_FILE_NAME = "model_fp32.onnx"
+        const val INT8_BYTES = 300826129L
+        const val INT8_FILE_NAME = "model_int8.onnx"
 
         fun modelFile(caseDir: File): File = File(caseDir, "roberta/$FILE_NAME")
 
         fun fp32File(caseDir: File): File = File(caseDir, "roberta/$FP32_FILE_NAME")
+
+        fun int8File(caseDir: File): File = File(caseDir, "roberta/$INT8_FILE_NAME")
 
         fun fp16Ready(caseDir: File): Boolean {
             val file = modelFile(caseDir)
@@ -99,19 +103,33 @@ class Prosody(
             return file.isFile && file.length() == FP32_BYTES && !fp16Ready(caseDir)
         }
 
-        fun isReady(caseDir: File): Boolean = fp16Ready(caseDir) || fp32Ready(caseDir)
+        fun int8Ready(caseDir: File): Boolean {
+            val file = int8File(caseDir)
+            return file.isFile && file.length() == INT8_BYTES && !fp16Ready(caseDir) && !fp32Ready(caseDir)
+        }
+
+        fun isReady(caseDir: File): Boolean = fp16Ready(caseDir) || fp32Ready(caseDir) || int8Ready(caseDir)
 
         fun installedFile(caseDir: File): File {
             if (fp16Ready(caseDir)) return modelFile(caseDir)
             if (fp32Ready(caseDir)) return fp32File(caseDir)
+            if (int8Ready(caseDir)) return int8File(caseDir)
             val fp16 = modelFile(caseDir)
             if (fp16.isFile) return fp16
             val fp32 = fp32File(caseDir)
             if (fp32.isFile) return fp32
+            val int8 = int8File(caseDir)
+            if (int8.isFile) return int8
             return fp16
         }
 
-        fun expectedBytes(fileName: String): Long =
-            if (fileName == FP32_FILE_NAME) FP32_BYTES else MODEL_BYTES
+        fun expectedBytes(fileName: String): Long = when (fileName) {
+            FP32_FILE_NAME -> FP32_BYTES
+            INT8_FILE_NAME -> INT8_BYTES
+            else -> MODEL_BYTES
+        }
+
+        fun isModelFile(fileName: String): Boolean =
+            fileName == FILE_NAME || fileName == FP32_FILE_NAME || fileName == INT8_FILE_NAME
     }
 }

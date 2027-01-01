@@ -15,6 +15,8 @@ internal object ProsodyCache {
         File(dir, "$FILE_NAME.part").delete()
         File(dir, "$FILE_NAME.graph").delete()
         File(dir, STAMP_NAME).delete()
+        File(dir, Prosody.INT8_FILE_NAME).delete()
+        File(dir, "${Prosody.INT8_FILE_NAME}.part").delete()
     }
 
     fun inferenceFile(caseDir: File): File {
@@ -22,7 +24,22 @@ internal object ProsodyCache {
             drop(caseDir)
             return Prosody.modelFile(caseDir)
         }
-        if (Prosody.fp32Ready(caseDir)) return Prosody.fp32File(caseDir)
+        if (Prosody.fp32Ready(caseDir)) {
+            Prosody.int8File(caseDir).delete()
+            return Prosody.fp32File(caseDir)
+        }
+        if (Prosody.int8Ready(caseDir)) {
+            dropFp32Cache(caseDir)
+            return Prosody.int8File(caseDir)
+        }
         return Prosody.modelFile(caseDir)
+    }
+
+    private fun dropFp32Cache(caseDir: File) {
+        val dir = Prosody.modelFile(caseDir).parentFile ?: return
+        File(dir, FILE_NAME).delete()
+        File(dir, "$FILE_NAME.part").delete()
+        File(dir, "$FILE_NAME.graph").delete()
+        File(dir, STAMP_NAME).delete()
     }
 }

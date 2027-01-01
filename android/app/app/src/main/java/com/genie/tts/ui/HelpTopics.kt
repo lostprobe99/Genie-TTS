@@ -61,6 +61,7 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
     val endpoint = localTts(port)
     val bytes = "%,d".format(Locale.US, Prosody.MODEL_BYTES)
     val fp32Bytes = "%,d".format(Locale.US, Prosody.FP32_BYTES)
+    val int8Bytes = "%,d".format(Locale.US, Prosody.INT8_BYTES)
     return listOf(
         HelpTopic(
             title = text(R.string.help_topic_legado),
@@ -191,7 +192,7 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                     title = text(R.string.help_q_prosody),
                     startOpen = false,
                     pieces = listOf(
-                        HelpPiece.Text(text(R.string.help_prosody_body, Release.PROSODY_URL, bytes, fp32Bytes)),
+                        HelpPiece.Text(text(R.string.help_prosody_body, Release.PROSODY_URL, bytes, fp32Bytes, int8Bytes)),
                     ),
                 ),
                 HelpQuestion(

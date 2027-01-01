@@ -34,6 +34,30 @@ class ProsodyPackImportTest {
         assertEquals(Prosody.FILE_NAME, Prosody.installedFile(files).name)
         assertEquals(Prosody.modelFile(files), ProsodyCache.inferenceFile(files))
         assertFalse(Prosody.fp32File(files).exists())
+        assertFalse(Prosody.int8File(files).exists())
+    }
+
+    @Test
+    fun int8ImportLoadsTheInt8File() {
+        val files = tempDir()
+        val model = sparse(File(files, "picked.onnx"), Prosody.INT8_BYTES)
+        ProsodyPack.importFile(files, model.inputStream(), Prosody.INT8_FILE_NAME)
+        assertTrue(Prosody.isReady(files))
+        assertTrue(Prosody.int8Ready(files))
+        assertFalse(Prosody.fp16Ready(files))
+        assertFalse(Prosody.fp32Ready(files))
+        assertEquals(Prosody.INT8_FILE_NAME, Prosody.installedFile(files).name)
+        assertEquals(Prosody.int8File(files), ProsodyCache.inferenceFile(files))
+    }
+
+    @Test
+    fun int8ZipInstallsTheInt8File() {
+        val files = tempDir()
+        val zip = File(files, "prosody-int8.zip")
+        writeZip(zip, Prosody.INT8_FILE_NAME, Prosody.INT8_BYTES)
+        ProsodyPack.importZip(files, zip.inputStream())
+        assertTrue(Prosody.int8Ready(files))
+        assertEquals(Prosody.INT8_BYTES, Prosody.int8File(files).length())
     }
 
     @Test
