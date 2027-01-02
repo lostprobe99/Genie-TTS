@@ -4,7 +4,6 @@ import com.genie.tts.databinding.ActivityMainBinding
 import androidx.core.content.ContextCompat
 import com.genie.tts.R
 import com.genie.tts.service.ServiceStates
-import com.genie.tts.speech.Release
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -84,7 +83,7 @@ internal class HelpPageController(
             onCopy = copyEndpoint,
         )
         binding.helpPage.helpEmpty.visibility = if (shown) View.GONE else View.VISIBLE
-        binding.helpPage.helpProsodySub.text = "${Release.TAG} / prosody.zip"
+        binding.helpPage.helpProsodySub.text = "本地导入 fp32 或 int8"
         binding.helpPage.helpVersion.text = "GenieTTS v${versionName()}"
         root.post { root.scrollTo(0, if (toTop) 0 else oldScrollY) }
     }

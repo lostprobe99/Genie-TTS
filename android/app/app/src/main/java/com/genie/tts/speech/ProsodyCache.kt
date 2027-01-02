@@ -2,7 +2,7 @@ package com.genie.tts.speech
 
 import java.io.File
 
-/** 选出推理要用的韵律文件。fp16 直接用原来的文件，不再转成 fp32。 */
+/** 选出推理要用的韵律文件。只加载 fp32 或 int8，不再读 fp16，也不转成 fp32。 */
 internal object ProsodyCache {
     const val FILE_NAME = "model_fp32.onnx"
     private const val STAMP_NAME = "model_fp32.stamp"
@@ -20,10 +20,6 @@ internal object ProsodyCache {
     }
 
     fun inferenceFile(caseDir: File): File {
-        if (Prosody.fp16Ready(caseDir)) {
-            drop(caseDir)
-            return Prosody.modelFile(caseDir)
-        }
         if (Prosody.fp32Ready(caseDir)) {
             Prosody.int8File(caseDir).delete()
             return Prosody.fp32File(caseDir)
@@ -32,7 +28,7 @@ internal object ProsodyCache {
             dropFp32Cache(caseDir)
             return Prosody.int8File(caseDir)
         }
-        return Prosody.modelFile(caseDir)
+        return Prosody.fp32File(caseDir)
     }
 
     private fun dropFp32Cache(caseDir: File) {

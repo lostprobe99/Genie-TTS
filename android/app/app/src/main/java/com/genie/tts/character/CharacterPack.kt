@@ -3,7 +3,6 @@ package com.genie.tts.character
 import com.genie.tts.R
 import com.genie.tts.core.AppFailure
 import com.genie.tts.core.shown
-import com.genie.tts.speech.Prosody
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -155,12 +154,9 @@ internal object CharacterPack : CharacterDisk {
     }
 
     private fun moveRoberta(filesDir: File, legacy: File) {
-        if (Prosody.isReady(filesDir)) return
-        val shared = Prosody.modelFile(filesDir)
-        val old = File(legacy, "roberta/${Prosody.FILE_NAME}")
-        if (!old.isFile || old.length() != Prosody.MODEL_BYTES) return
-        shared.parentFile?.mkdirs()
-        if (!old.renameTo(shared)) old.copyTo(shared, overwrite = false)
+        // fp16 不再作为已安装的韵律模型，旧目录里的这份文件不再搬过来。
+        filesDir
+        legacy
     }
 
     private fun stamp(manifest: File, id: String) {

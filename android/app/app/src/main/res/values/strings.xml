@@ -106,14 +106,14 @@
     <string name="prosody_actions">模型操作与安装</string>
     <string name="prosody_download_title">从 GitHub 下载</string>
     <string name="prosody_import_title">从本地文件导入</string>
-    <string name="prosody_import_sub">请选择 prosody.zip、prosody-fp32.zip 或 prosody-int8.zip，也可以直接选择 model_fp16.onnx、model_fp32.onnx 或 model_int8.onnx。</string>
+    <string name="prosody_import_sub">请选择 prosody-fp32.zip 或 prosody-int8.zip，也可以直接选择 model_fp32.onnx 或 model_int8.onnx。</string>
     <string name="prosody_pick">选择文件</string>
     <string name="prosody_delete_title">删除当前韵律模型</string>
     <string name="prosody_delete_sub">删除后，停顿和重音效果会减弱。已导入的角色不受影响。</string>
     <string name="prosody_remove">删除</string>
     <string name="prosody_about_title">关于韵律模型</string>
     <string name="prosody_tip_what"><![CDATA[<b>功能说明。</b> 合成前使用中文 RoBERTa 为每句计算停顿与重音。参考句按角色模型包中的原文计算一次。]]></string>
-    <string name="prosody_tip_net"><![CDATA[<b>无法连接 GitHub。</b> 请在电脑上下载 prosody.zip，再通过「选择文件」导入。也可直接选择该 onnx 文件。]]></string>
+    <string name="prosody_tip_net"><![CDATA[<b>应用内下载已停用。</b> 请从本地导入 prosody-fp32.zip 或 prosody-int8.zip，也可直接选择 model_fp32.onnx 或 model_int8.onnx。]]></string>
     <string name="prosody_redownload_title">重新下载韵律模型</string>
     <string name="prosody_redownload_message">重新下载将删除本地已安装的韵律模型。</string>
     <string name="prosody_redownload">重新下载</string>
@@ -242,7 +242,7 @@
     <string name="audio_busy">音频可能被其他应用占用</string>
     <string name="import_audio_reading">参考音频：%1$s（正在读取）</string>
     <string name="import_audio_line">参考音频: %1$s%2$s</string>
-    <string name="prosody_download_sub">下载 %1$s 的 prosody.zip，约 %2$s。中断后可继续下载。</string>
+    <string name="prosody_download_sub">应用内不再下载韵律包。请从本地导入 fp32 或 int8。</string>
     <string name="prosody_written">上次写入：%1$s</string>
     <string name="prosody_wrong_bytes">文件大小不是 %1$s 字节</string>
     <string name="prosody_downloaded_of">已下载 %1$s / %2$s</string>
@@ -317,7 +317,7 @@
     <string name="help_rename_body">在角色管理中长按该角色卡片。显示名称可修改，最多 20 个字；角色 ID 可复制，不可修改。包里如果留着参考音频，这里写出文件名和时长，可以试听。朗读接口里的 character_name 用角色 ID，不用这个显示名称。</string>
     <string name="help_topic_port">韵律模型与服务端口</string>
     <string name="help_q_prosody">韵律模型是否必需？GitHub 下载失败时应如何处理？</string>
-    <string name="help_prosody_body">不是必需的。未安装时仍可合成，但停顿和重音效果会减弱。应用里的下载地址是 %1$s。无法连接时，请在电脑上下载这个 zip，再到韵律模型页从本地文件导入。也可直接选择 model_fp16.onnx、model_fp32.onnx 或 model_int8.onnx。fp16 模型必须是 %2$s 字节，fp32 模型必须是 %3$s 字节，int8 模型必须是 %4$s 字节。</string>
+    <string name="help_prosody_body">不是必需的。未安装时仍可合成，但停顿和重音效果会减弱。应用内不再下载韵律包，请在韵律模型页从本地导入 fp32 或 int8。可选择 prosody-fp32.zip、prosody-int8.zip，也可直接选择 model_fp32.onnx 或 model_int8.onnx。fp32 模型必须是 %1$s 字节，int8 模型必须是 %2$s 字节。已经装上的 fp16 不再使用，需要重新导入。</string>
     <string name="help_q_port">端口 %1$d 被占用如何解决？</string>
     <string name="help_port_body">在服务管理的「网络与端口」中，将默认端口 %1$d 改为 1 到 65535 之间的其他空闲端口。%2$s阅读软件里的地址要改成新的 %3$s。</string>
     <string name="notice_channel">朗读接口</string>
@@ -373,7 +373,10 @@
     <string name="prosody_manifest_size">韵律模型包说明里的大小不对</string>
     <string name="prosody_release_missing">当前资源版本中暂无韵律模型包，请先从本地文件导入</string>
     <string name="prosody_download_failed">下载失败（%1$d），请稍后重试</string>
-    <string name="prosody_model_size">韵律模型大小是 %1$d 字节，应为 %2$d、%3$d 或 %4$d</string>
+    <string name="prosody_model_size">韵律模型大小是 %1$d 字节，应为 %2$d 或 %3$d</string>
+    <string name="prosody_fp16_rejected">不再支持 fp16 韵律模型，请导入 fp32 或 int8</string>
+    <string name="prosody_fp16_reimport">已装的是 fp16，请重新导入 fp32 或 int8</string>
+    <string name="prosody_download_stopped">应用内不再下载韵律包，请从本地导入 fp32 或 int8</string>
     <string name="prosody_cannot_replace">无法替换韵律模型，请重试</string>
     <string name="prosody_cannot_save">无法保存韵律模型，请重试</string>
     <string name="g2p_weights_short">eng_g2p_f32.bin 长度不够，读不完 checkpoint 权重</string>

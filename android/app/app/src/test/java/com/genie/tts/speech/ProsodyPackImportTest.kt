@@ -25,16 +25,52 @@ class ProsodyPackImportTest {
     }
 
     @Test
-    fun fp16ImportStaysOnTheExistingFile() {
+    fun fp16ImportIsRejected() {
         val files = tempDir()
         val model = sparse(File(files, "picked.onnx"), Prosody.MODEL_BYTES)
-        ProsodyPack.importFile(files, model.inputStream(), Prosody.FILE_NAME)
-        assertTrue(Prosody.fp16Ready(files))
-        assertFalse(Prosody.fp32Ready(files))
-        assertEquals(Prosody.FILE_NAME, Prosody.installedFile(files).name)
-        assertEquals(Prosody.modelFile(files), ProsodyCache.inferenceFile(files))
+        val error = runCatching {
+            ProsodyPack.importFile(files, model.inputStream(), Prosody.FILE_NAME)
+        }.exceptionOrNull()
+        assertTrue(error is com.genie.tts.core.AppFailure.Shown)
+        assertFalse(Prosody.isReady(files))
         assertFalse(Prosody.fp32File(files).exists())
         assertFalse(Prosody.int8File(files).exists())
+    }
+
+    @Test
+    fun fp16ZipIsRejected() {
+        val files = tempDir()
+        val zip = File(files, "prosody.zip")
+        writeZip(zip, Prosody.FILE_NAME, Prosody.MODEL_BYTES)
+        val error = runCatching {
+            ProsodyPack.importZip(files, zip.inputStream())
+        }.exceptionOrNull()
+        assertTrue(error is com.genie.tts.core.AppFailure.Shown)
+        assertFalse(Prosody.isReady(files))
+    }
+
+    @Test
+    fun downloadDoesNotFetchTheFp16Pack() {
+        val files = tempDir()
+        val error = runCatching {
+            ProsodyPack.download(files) { _, _ -> }
+        }.exceptionOrNull()
+        assertTrue(error is com.genie.tts.core.AppFailure.Shown)
+        assertFalse(Prosody.isReady(files))
+    }
+
+    @Test
+    fun fp32ThenInt8StayMutuallyExclusive() {
+        val files = tempDir()
+        val fp32 = sparse(File(files, "fp32.onnx"), Prosody.FP32_BYTES)
+        ProsodyPack.importFile(files, fp32.inputStream(), Prosody.FP32_FILE_NAME)
+        assertTrue(Prosody.fp32Ready(files))
+        val int8 = sparse(File(files, "int8.onnx"), Prosody.INT8_BYTES)
+        ProsodyPack.importFile(files, int8.inputStream(), Prosody.INT8_FILE_NAME)
+        assertTrue(Prosody.int8Ready(files))
+        assertFalse(Prosody.fp32Ready(files))
+        assertFalse(Prosody.fp32File(files).exists())
+        assertEquals(Prosody.INT8_FILE_NAME, Prosody.installedFile(files).name)
     }
 
     @Test
@@ -44,7 +80,6 @@ class ProsodyPackImportTest {
         ProsodyPack.importFile(files, model.inputStream(), Prosody.INT8_FILE_NAME)
         assertTrue(Prosody.isReady(files))
         assertTrue(Prosody.int8Ready(files))
-        assertFalse(Prosody.fp16Ready(files))
         assertFalse(Prosody.fp32Ready(files))
         assertEquals(Prosody.INT8_FILE_NAME, Prosody.installedFile(files).name)
         assertEquals(Prosody.int8File(files), ProsodyCache.inferenceFile(files))

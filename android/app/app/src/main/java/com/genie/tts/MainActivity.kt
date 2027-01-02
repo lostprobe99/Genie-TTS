@@ -21,7 +21,6 @@ import com.genie.tts.speech.Engines
 import com.genie.tts.speech.PlaybackKind
 import com.genie.tts.speech.Prosody
 import com.genie.tts.speech.invalidateSpokenAudio
-import com.genie.tts.speech.Release
 import com.genie.tts.speech.TextSplitter
 import com.genie.tts.speech.speedOf
 import com.genie.tts.ui.AboutPageController
@@ -233,7 +232,7 @@ class MainActivity : AppCompatActivity() {
             onDocs = ::openRepo,
             onCopyEndpoint = ::copyHelpEndpoint,
             onRepo = ::openRepo,
-            onProsody = { openLink(Release.PROSODY_URL) },
+            onProsody = { showPage(AppPage.Prosody) },
             onOpenLogs = { showPage(AppPage.Logs) },
         )
         logController.bind(
@@ -546,15 +545,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun confirmDownloadProsody() {
         if (isBusy()) return
-        if (!session.prosody.ready()) {
-            session.prosody.download()
-            return
-        }
-        showLightConfirm(
-            getString(R.string.prosody_redownload_title),
-            getString(R.string.prosody_redownload_message),
-            getString(R.string.prosody_redownload),
-        ) { session.prosody.download() }
+        session.prosody.download()
     }
 
     private fun onProsodyPicked(uri: Uri) {

@@ -4,7 +4,6 @@ import androidx.core.content.ContextCompat
 import com.genie.tts.R
 import com.genie.tts.service.TtsPorts
 import com.genie.tts.speech.Prosody
-import com.genie.tts.speech.Release
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -59,7 +58,6 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
     fun tone(id: Int) = ContextCompat.getColor(context, id)
     fun text(id: Int, vararg args: Any) = context.getString(id, *args)
     val endpoint = localTts(port)
-    val bytes = "%,d".format(Locale.US, Prosody.MODEL_BYTES)
     val fp32Bytes = "%,d".format(Locale.US, Prosody.FP32_BYTES)
     val int8Bytes = "%,d".format(Locale.US, Prosody.INT8_BYTES)
     return listOf(
@@ -192,7 +190,7 @@ internal fun helpTopics(context: Context, port: Int): List<HelpTopic> {
                     title = text(R.string.help_q_prosody),
                     startOpen = false,
                     pieces = listOf(
-                        HelpPiece.Text(text(R.string.help_prosody_body, Release.PROSODY_URL, bytes, fp32Bytes, int8Bytes)),
+                        HelpPiece.Text(text(R.string.help_prosody_body, fp32Bytes, int8Bytes)),
                     ),
                 ),
                 HelpQuestion(

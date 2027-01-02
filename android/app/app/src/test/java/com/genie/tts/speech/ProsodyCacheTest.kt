@@ -9,16 +9,24 @@ import java.io.RandomAccessFile
 
 class ProsodyCacheTest {
     @Test
-    fun fp16LoadsTheOriginalFileWithoutWritingFp32() {
+    fun leftoverFp16IsNotReadyAndIsNotLoaded() {
         val files = tempDir()
         sparse(Prosody.modelFile(files), Prosody.MODEL_BYTES)
-        val leftover = sparse(Prosody.fp32File(files), Prosody.FP32_BYTES)
-        File(leftover.parentFile, "model_fp32.stamp").writeText("1\n2\n")
-        val loaded = ProsodyCache.inferenceFile(files)
-        assertEquals(Prosody.modelFile(files), loaded)
-        assertTrue(Prosody.fp16Ready(files))
+        assertTrue(Prosody.leftoverFp16(files))
+        assertFalse(Prosody.isReady(files))
+        assertEquals(Prosody.fp32File(files), ProsodyCache.inferenceFile(files))
+        assertTrue(Prosody.modelFile(files).isFile)
         assertFalse(Prosody.fp32File(files).exists())
-        assertFalse(File(files, "roberta/model_fp32.stamp").exists())
+    }
+
+    @Test
+    fun leftoverFp16DoesNotBlockAnImportedFp32() {
+        val files = tempDir()
+        sparse(Prosody.modelFile(files), Prosody.MODEL_BYTES)
+        sparse(Prosody.fp32File(files), Prosody.FP32_BYTES)
+        assertTrue(Prosody.fp32Ready(files))
+        assertTrue(Prosody.isReady(files))
+        assertEquals(Prosody.fp32File(files), ProsodyCache.inferenceFile(files))
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.genie.tts.ui
 import com.genie.tts.databinding.ActivityMainBinding
 import com.genie.tts.R
 import com.genie.tts.speech.Prosody
-import com.genie.tts.speech.Release
 import android.view.View
 import android.widget.ImageButton
 import android.widget.ProgressBar
@@ -61,11 +60,7 @@ internal class ProsodyController(
         onDelete: () -> Unit,
         onCopyPath: () -> Unit,
     ) {
-        downloadSub.text = activity.getString(
-            R.string.prosody_download_sub,
-            Release.TAG,
-            bytesLabel(Prosody.MODEL_BYTES),
-        )
+        downloadSub.text = activity.getString(R.string.prosody_download_sub)
         binding.prosodyPage.prosodyTipWhat.text = html(activity.getString(R.string.prosody_tip_what))
         binding.prosodyPage.prosodyTipNet.text = html(activity.getString(R.string.prosody_tip_net))
         download.setOnClickListener { onDownload() }
@@ -83,12 +78,15 @@ internal class ProsodyController(
         fileName.text = state.fileName
         size.text = when {
             state.ready -> bytesLabel(state.fileBytes)
+            state.fileName == Prosody.FILE_NAME && state.fileExists -> bytesLabel(state.fileBytes)
             state.fileExists -> activity.getString(R.string.prosody_bad_size)
             else -> activity.getString(R.string.prosody_missing)
         }
         path.text = state.filePath
         updated.text = when {
             state.ready -> activity.getString(R.string.prosody_written, writtenAt(state.lastModified))
+            state.fileName == Prosody.FILE_NAME && state.fileExists ->
+                activity.getString(R.string.prosody_fp16_reimport)
             state.fileExists -> activity.getString(
                 R.string.prosody_wrong_bytes,
                 "%,d".format(Locale.US, Prosody.expectedBytes(state.fileName)),
